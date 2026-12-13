@@ -2,6 +2,10 @@
 
 Rust + GPUI Kit 桌面伴侣，原生托盘使用 tray-icon/muda，无 WebView。
 支持目标为 macOS 与 Windows；目前主要在 macOS 验证。回复可使用中文，技术术语保留英文。
+
+**当前支持的 Agent** 包括 Claude Code、Codex 和 Google Antigravity（通过 `agy acp`）。具体能力取决于各自的 runtime。
+新增 Agent 时，须在同一改动中同步更新本清单、[英文 README](README.md) 和[中文 README](README.zh-CN.md)。对外介绍中枚举 Agent 时，中文以“等”收尾，英文用“& more”或“and other agents”。
+
 单仓包含：desktop 在 `desktop/`（本文件其余条目针对 desktop 与 Host），Host 服务程序与管理 CLI 在 `host/`，自部署连接服务在 `connectivity-server/`，iOS 在 `ios/`（专属约定见 `ios/AGENTS.md`）。
 根目录是 Cargo virtual workspace（members、共用依赖与 profiles），顶层目录是产品；
 `crates/` 放被产品共用的 lib。Host（会话、adapters、history、远程入口与 `/v1` 协议）在 `crates/meerkat-host`，由 `host/` 的 `meerkat-host` 运行；desktop 不依赖它，经 `meerkat-client` 以协议访问。
