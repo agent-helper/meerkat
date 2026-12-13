@@ -1,0 +1,75 @@
+name: Host Linux CI
+
+# The Linux x86_64 Host (systemd user service): manual checks and the Host release gate.
+# Desktop does not target Linux, so this runs the Host, its CLI and the shared
+# crates. Service-manager and Agent tests use isolated test doubles.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  host:
+    name: Host (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: host-x86_64-unknown-linux-gnu
+
+      - name: Check remote validation workspace protection
+        run: python3 -m unittest discover -s scripts/tests -p test_linux_host_workspace.py
+
+      - name: Check Linux Host installer
+        run: bash scripts/tests/test_linux_installer.sh
+
+      - name: Test release verification, Agent SDKs and shared crates
+        run: >
+          cargo test --locked -p meerkat-release -p claude-code-sdk -p codex-app-server
+          -p process-guard -p meerkat-protocol-gen --features claude-code-sdk/test-support
+
+      - name: Lint release verification, Agent SDKs and shared crates
+        run: >
+          cargo clippy --locked -p meerkat-release -p claude-code-sdk -p codex-app-server
+          -p process-guard -p meerkat-protocol-gen --features claude-code-sdk/test-support
+          --all-targets -- -D warnings
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Test Host, CLI, service manager, client and protocol
+        run: cargo test -p meerkat-host -p meerkat-host-cli -p meerkat-service-manager -p meerkat-client -p meerkat-protocol -p meerkat-presentation --features meerkat-protocol/ipc --locked
+
+      - name: Test Host with test support
+        run: cargo test -p meerkat-host --features test-support --locked
+
+      - name: Lint Host, CLI, service manager, client and protocol
+        run: cargo clippy -p meerkat-host -p meerkat-host-cli -p meerkat-service-manager -p meerkat-client -p meerkat-protocol -p meerkat-presentation --features meerkat-protocol/ipc --locked --all-targets -- -D warnings
+
+      - name: Lint Host with test support
+        run: cargo clippy -p meerkat-host --features test-support --locked --all-targets -- -D warnings
+
+      - name: Build the distributable Host
+        run: |
+          cargo build -p meerkat-host-cli --profile host --locked
+          target/host/meerkat-host --version

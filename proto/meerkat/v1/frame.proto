@@ -1,0 +1,124 @@
+// Shared application frame for local IPC and authenticated Iroh peer connections.
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/catalog.proto";
+import "meerkat/v1/common.proto";
+import "meerkat/v1/control.proto";
+import "meerkat/v1/desktop.proto";
+import "meerkat/v1/host.proto";
+import "meerkat/v1/service.proto";
+
+enum Compression {
+  COMPRESSION_NONE = 0;
+  COMPRESSION_DEFLATE = 1;
+}
+
+message Frame {
+  Compression compression = 1;
+  bytes body = 2;
+}
+
+message ClientMessage {
+  reserved 1 to 3;
+  reserved "pair", "hello", "auth";
+
+  oneof kind {
+    Request request = 4;
+    UpdatesUnsubscribe updates_unsubscribe = 5;
+    ServiceHello service_hello = 6;
+    DesktopRequest desktop_request = 7;
+  }
+}
+
+message HostMessage {
+  reserved 1 to 3;
+  reserved "paired", "challenge", "ready";
+
+  oneof kind {
+    Reply reply = 4;
+    Updates updates = 5;
+    ConnectionError error = 6;
+    Bye bye = 7;
+    ServiceWelcome service_welcome = 8;
+    DesktopReply desktop_reply = 9;
+    DesktopResourceChanges resource_changes = 10;
+    DesktopSubscriptionInvalidated subscription_invalidated = 11;
+  }
+}
+
+message ConnectionError {
+  string code = 1;
+  // 仅 code 为 revision_mismatch 时填：让客户端知道 Host 说哪个协议 revision、是哪个版本。
+  HostIdentity identity = 2;
+}
+
+message Bye {
+  string reason = 1;
+}
+
+message Updates {
+  string id = 1;
+}
+
+message UpdatesUnsubscribe {
+  string id = 1;
+}
+
+message Request {
+  reserved 11;
+  reserved "relay_info";
+
+  string id = 1;
+  oneof kind {
+    UpdatesSubscribe updates_subscribe = 10;
+    AttentionRequest attention = 12;
+    CatalogRequest catalog = 20;
+    ControlRequest control = 30;
+  }
+}
+
+message Reply {
+  reserved 12;
+  reserved "relay_info";
+
+  string id = 1;
+  int64 host_now_ms = 2;
+  oneof result {
+    string error = 10;
+    SubscribeResult updates_subscribe = 11;
+    DesktopAttentionPage attention = 13;
+    CatalogReply catalog = 20;
+    ControlReply control = 30;
+  }
+}
+
+// 订阅的范围：整个目录，或一个会话（须是目录中已有的）。
+message UpdatesSubscribe {
+  oneof scope {
+    CatalogScope catalog = 1;
+    ConversationScope conversation = 2;
+  }
+}
+
+message CatalogScope {
+  SessionSourceFilter source_filter = 1;
+}
+
+message ConversationScope {
+  Provider provider = 1;
+  // 会话的 opaque ID，客户端原样保存。
+  string session_id = 2;
+  SessionSourceFilter source_filter = 3;
+}
+
+message SubscribeResult {
+  uint32 updates_version = 1;
+}
+
+// Latest attention snapshot, newest first. Read-only; changes invalidate catalog subscribers.
+// Foreground clients baseline this snapshot and surface only new notice IDs.
+message AttentionRequest {
+  SessionSourceFilter source_filter = 1;
+}

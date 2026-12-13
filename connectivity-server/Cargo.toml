@@ -1,0 +1,39 @@
+[package]
+name = "meerkat-connectivity-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+iroh-relay = { version = "=1.7.0", features = ["server"] }
+iroh-base = { version = "=1.7.0", features = ["key"], default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-pemfile = "2"
+serde.workspace = true
+toml = "1.1"
+tokio = { workspace = true, features = ["full"] }
+thiserror.workspace = true
+url = "2"
+http = "1"
+base64.workspace = true
+subtle.workspace = true
+serde_json.workspace = true
+getrandom = "0.4"
+tempfile.workspace = true
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+meerkat-connectivity = { path = "../crates/meerkat-connectivity" }
+
+anyhow = "1"
+clap.workspace = true
+qrcode = { version = "0.14", default-features = false }
+rcgen = { version = "0.14", features = ["x509-parser"] }
+time = "0.3"
+x509-parser = { version = "0.18", features = ["verify"] }
+
+[dev-dependencies]
+futures-util.workspace = true
+iroh-dns = "=1.7.0"

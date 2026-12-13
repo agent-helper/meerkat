@@ -1,0 +1,33 @@
+{
+  "core": "1.4.1",
+  "relay": "1.4.1",
+  "ffi_version": "1.2.0",
+  "ffi_commit": "66a8d619a4d791d458d582f312df6e0ab42bc541",
+  "ffi_core_from_lock": "1.4.1",
+  "xcframework_sha256": "4a97b06ecb1d418e17a96a45b6c7e5d063a12a6dfb6600389a7b5b2ae21ae18a",
+  "license": "MIT OR Apache-2.0",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.2.0",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "ios_minimum": "17.5",
+  "wasm_bindgen": "0.2.130",
+  "experimental_ffi_patch": "../apple-iroh/patches/iroh-ffi.patch",
+  "experimental_ffi_patch_sha256": "6ee284224ba1cdf3a002e5fc64ed9c3a5eb35f2b359010eb82de897ab81d37e4",
+  "experimental_ffi_build": "source build, static lib; original XCFramework hash above is baseline only",
+  "windows_rustc": "rustc 1.99.0 (b940084d7 2026-09-28), x86_64-pc-windows-msvc",
+  "browsers": {
+    "chrome": "156.0.8078.80",
+    "firefox": "157.0",
+    "safari": "27.2"
+  },
+  "experimental_ffi_features": [
+    "TLS exporter",
+    "disable_port_mapping",
+    "CancellationHandle",
+    "connect_cancellable",
+    "read_exact_cancellable",
+    "write_all_cancellable"
+  ],
+  "experimental_ffi_patch_apply": "git apply --unidiff-zero (requires exact ffi_commit baseline)",
+  "uniffi_from_lock": "0.31.2"
+}

@@ -1,0 +1,83 @@
+name: iOS CI
+
+# Manual only until the code and CI settle; then decide which pushes and PRs run it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build iOS and test MeerkatKit
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -showsdks
+
+      - name: Build the Apple transport SDK
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-ios
+          python3 tools/apple-iroh/build.py --bootstrap
+
+      - name: Test Apple SDK build tooling
+        run: python3 -m unittest discover -s tools/apple-iroh/Tests
+
+      - name: Check protobuf schemas and generated Rust and Swift sources
+        run: |
+          curl --fail --silent --show-error --location https://github.com/bufbuild/buf/releases/download/v1.72.0/buf-Darwin-arm64 -o "$RUNNER_TEMP/buf"
+          chmod +x "$RUNNER_TEMP/buf"
+          BUF="$RUNNER_TEMP/buf" scripts/check_proto.sh
+
+      - name: Test MeerkatKit on macOS
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ci"
+          swift test --package-path ios/MeerkatKit 2>&1 | tee "$RUNNER_TEMP/ios-ci/swift-test.log"
+
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/ios-ci"
+          xcodebuild \
+            -project ios/Meerkat.xcodeproj \
+            -scheme Meerkat \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-derived-data" \
+            -resultBundlePath "$RUNNER_TEMP/ios-ci/Build.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM= \
+            build 2>&1 | tee "$RUNNER_TEMP/ios-ci/xcodebuild.log"
+
+      - name: Upload build and test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: meerkat-ios-diagnostics
+          path: ${{ runner.temp }}/ios-ci/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,43 @@
+{
+  "ffi_commit": "66a8d619a4d791d458d582f312df6e0ab42bc541",
+  "ffi_version": "1.2.0",
+  "core_version": "1.7.0",
+  "uniffi_version": "0.31.2",
+  "source_lock_sha256": "a0afd6934b8597944f496c83e1381bb64e35b951593eb5ec883eef42668f8b79",
+  "patches": [
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi.patch",
+      "sha256": "6ee284224ba1cdf3a002e5fc64ed9c3a5eb35f2b359010eb82de897ab81d37e4"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-private-dns.patch",
+      "sha256": "31a7409b859b64d9fbc7bc81f7869b0132a1e331eb475eab0568aa1397618949"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-bulk-streams.patch",
+      "sha256": "d6146c1094926f83b1d40f614c9b6569fec461650b153f4a26f072f1c518438e"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-multi-relay.patch",
+      "sha256": "986978f94b3ddcedc623ef51b00d991edc04fd4ee53afc22a646e953033a095b"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-relay-ca.patch",
+      "sha256": "427cb59b5296fa926b5e9498bf1f37a4c7e6f9505c6255c474fe8e626658ab13"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-origin-roots.patch",
+      "sha256": "950132ff8a56122b5cbbacec7230c507fe1b71f2c7e89c9825ca8659b90ad78f"
+    },
+    {
+      "path": "tools/apple-iroh/patches/iroh-ffi-iroh-1.7.patch",
+      "sha256": "f77dc59ec729b63c09e8100429cc7b60f3fc0716b9f15364fa11079a25d6fe44"
+    }
+  ],
+  "deployment": {
+    "ios": "17.5",
+    "macos": "14.0"
+  },
+  "core_source": "vendor/iroh",
+  "core_source_sha256": "839effd274ad858e8faa664ad5543f4bfa93b4c80346881fca02dac42ac3b0ac"
+}

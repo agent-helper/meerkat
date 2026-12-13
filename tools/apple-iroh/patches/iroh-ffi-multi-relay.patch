@@ -1,0 +1,126 @@
+diff --git a/src/net.rs b/src/net.rs
+--- a/src/net.rs
++++ b/src/net.rs
+@@ -10 +10 @@
+-/// `TransportAddr`s (one relay URL plus a list of IP/port pairs).
++/// `TransportAddr`s (relay URLs plus a list of IP/port pairs).
+@@ -15 +15 @@
+-    pub(crate) relay_url: Option<String>,
++    pub(crate) relay_urls: Vec<String>,
+@@ -22 +22 @@
+-        if let Some(relay) = &self.relay_url {
++        for relay in &self.relay_urls {
+@@ -39 +39 @@
+-            relay_url,
++            relay_urls: relay_url.into_iter().collect(),
+@@ -41,0 +42,20 @@
++    }
++
++    /// Create an address with every explicit relay hint for a single dial.
++    ///
++    /// Validates every relay URL and direct socket address. Input order is retained;
++    /// conversion to the core uses its canonical, deduplicated transport-address set.
++    /// This generic FFI API does not impose product-specific relay URL policy.
++    #[uniffi::constructor]
++    pub fn from_parts(
++        id: &EndpointId,
++        relay_urls: Vec<String>,
++        addresses: Vec<String>,
++    ) -> Result<Self, IrohError> {
++        let value = Self {
++            id: Arc::new(id.clone()),
++            relay_urls,
++            addresses,
++        };
++        iroh::EndpointAddr::try_from(value.clone())?;
++        Ok(value)
+@@ -54 +74,2 @@
+-    /// The home relay URL for this peer, if known.
++    /// The first relay hint, if any (legacy single-relay view).
++    /// Use `relay_urls` to obtain the complete hint set.
+@@ -56 +77,6 @@
+-        self.relay_url.clone()
++        self.relay_urls.first().cloned()
++    }
++
++    /// All relay hints. Core-origin addresses use the core set's canonical order.
++    pub fn relay_urls(&self) -> Vec<String> {
++        self.relay_urls.clone()
+@@ -69 +95 @@
+-        if let Some(relay_url) = &value.relay_url {
++        for relay_url in &value.relay_urls {
+@@ -82 +108 @@
+-        let mut relay_url = None;
++        let mut relay_urls = Vec::new();
+@@ -87 +113 @@
+-                    relay_url = Some(url.to_string());
++                    relay_urls.push(url.to_string());
+@@ -97 +123 @@
+-            relay_url,
++            relay_urls,
+@@ -101,0 +128,65 @@
++
++#[cfg(test)]
++mod multi_relay_tests {
++    use super::*;
++
++    fn core_address() -> iroh::EndpointAddr {
++        iroh::EndpointAddr {
++            id: iroh::SecretKey::from_bytes(&[63; 32]).public(),
++            addrs: [
++                TransportAddr::Relay("https://relay-one.example:443/".parse().unwrap()),
++                TransportAddr::Relay("https://relay-two.example:8443/".parse().unwrap()),
++                TransportAddr::Ip("127.0.0.1:4321".parse().unwrap()),
++            ]
++            .into_iter()
++            .collect(),
++        }
++    }
++
++    #[test]
++    fn core_roundtrip_preserves_every_relay_and_direct_address() {
++        let original = core_address();
++        let ffi = EndpointAddr::from(original.clone());
++        let roundtrip = iroh::EndpointAddr::try_from(ffi).unwrap();
++        assert_eq!(roundtrip, original);
++    }
++
++    #[test]
++    fn explicit_parts_preserve_all_relays_in_one_core_address() {
++        let original = core_address();
++        let id: EndpointId = original.id.into();
++        let relays = vec![
++            "https://relay-two.example:8443/".into(),
++            "https://relay-one.example:443/".into(),
++        ];
++        let ffi =
++            EndpointAddr::from_parts(&id, relays.clone(), vec!["127.0.0.1:4321".into()]).unwrap();
++        assert_eq!(ffi.relay_urls(), relays);
++        assert_eq!(ffi.relay_url(), Some(relays[0].clone()));
++        assert_eq!(iroh::EndpointAddr::try_from(ffi).unwrap(), original);
++    }
++
++    #[test]
++    fn explicit_parts_reject_malformed_relay_in_any_position() {
++        let id: EndpointId = core_address().id.into();
++        for relays in [
++            vec!["not a URL".into(), "https://relay-two.example/".into()],
++            vec!["https://relay-one.example/".into(), "not a URL".into()],
++        ] {
++            assert!(EndpointAddr::from_parts(&id, relays, vec![]).is_err());
++        }
++    }
++
++    #[test]
++    fn legacy_optional_relay_remains_compatible() {
++        let id: EndpointId = core_address().id.into();
++        let relay = "https://relay-one.example/".to_string();
++        let ffi = EndpointAddr::new(&id, Some(relay.clone()), vec![]);
++        assert_eq!(ffi.relay_url(), Some(relay.clone()));
++        assert_eq!(ffi.relay_urls(), vec![relay]);
++        assert_eq!(iroh::EndpointAddr::try_from(ffi).unwrap().addrs.len(), 1);
++        let direct = EndpointAddr::new(&id, None, vec![]);
++        assert_eq!(direct.relay_url(), None);
++        assert!(direct.relay_urls().is_empty());
++    }
++}

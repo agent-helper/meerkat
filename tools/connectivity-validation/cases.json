@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "gate": "G3",
+  "status": "BLOCKED",
+  "scope": "Product acceptance; G0 raw transport results never imply product PASS",
+  "localRunner": "python3 tools/connectivity-validation/run.py --case product-local --output /tmp/meerkat-product-results",
+  "cases": [
+    {
+      "id": "f3-first-pairing",
+      "status": "PASS",
+      "localEvidence": "results/f3-first-pairing-checks.json",
+      "crossDevice": "PASS",
+      "crossDeviceEvidence": ["results/f3-first-pairing-checks.json"],
+      "coverage": "First pairing from an empty configuration, actionable invitation, credential and compatibility failures",
+      "acceptedScopeAndRemaining": "Desktop real loopback and Swift recovery regressions passed. The signed iPhone 13 fixture used the production parser and controller to validate first LAN direct pairing from zero saved records, Keychain-backed process relaunch and same-device reconnect, and rejection of a reused invite. Camera scanning and the rest of the iPhone business and route matrix are separate."
+    },
+    {
+      "id": "f2-discovery-boundary",
+      "status": "PASS",
+      "localEvidence": "results/f2-discovery-boundary-checks.json",
+      "crossDevice": "NOT_RUN",
+      "coverage": "Explicit fixed direct and relay routes, bounded DNS recovery, and no route without a known candidate",
+      "acceptedScopeAndRemaining": "Local resolver failure and deadline regressions plus separate real loopback direct and explicit relay cases. A global EndpointId directory and automatic replacement relay discovery are unimplemented, so no directory-outage or cross-device recovery result is claimed."
+    },
+    {
+      "id": "f1-apple-relay-trust",
+      "localEvidence": "results/f1-apple-relay-trust-checks.json",
+      "coverage": "Apple FFI private relay trust roots, TLS chain and hostname checks, static ABI and physical iPhone",
+      "status": "PASS",
+      "crossDevice": "PASS",
+      "crossDeviceEvidence": ["results/f1-apple-relay-trust-checks.json"],
+      "acceptedScopeAndRemaining": "Isolated static ABI and macOS SDK relay-only MOBILE pairing and reconnect passed, including wrong CA, omitted CA and wrong IP SAN TLS rejection. Physical iPhone 13 completed MOBILE pairing, options and fresh-controller reconnect over a private LAN relay with an in-memory store. Product private CA enrollment, Keychain, App relaunch and additional device/path combinations are separate."
+    },
+    {
+      "id": "t1-macos-packaged-desktop",
+      "localEvidence": "results/t1-macos-packaged-checks.json",
+      "coverage": "isolated DMG install, LaunchAgent auto-install, first direct and relay pairing, App and Host process restart, tray quit with Host left running, two remote Hosts, normal and corrupt configuration restore, remote image preview and byte-exact upload, and interruption recovery",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": ["results/t1-macos-packaged-checks.json"],
+      "acceptedScopeAndRemaining": "T1 PARTIAL. Packaged macOS arm64 GUI passed LaunchAgent auto-install in a clean standard login, scoped loopback checks including byte-exact image upload, a byte-exact GUI history image download over local IPC, and Iroh public test relay pairing and App reconnect on one Mac. Pairing, App restart and history image preview also passed against Rocky Linux over LAN direct and Iroh public test relay. Tray quit kept the foreground Host running by default and stopped the LaunchAgent Host with stop-on-quit enabled. The isolated LaunchAgent started the bundled Host after a macOS reboot and login, and the Host responded over local IPC. Other cross-device combinations, packaged GUI against a private relay allowlist and remaining GUI resource operations are pending. Physical network switching was deferred because an alternate network was unavailable."
+    },
+    {
+      "id": "invitation-replay-and-role",
+      "localEvidence": "crates/meerkat-host/tests/peer_auth.rs",
+      "coverage": "single-use, concurrent consumption, Host-selected role",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host.json",
+        "results/cross-host-faults.json",
+        "results/cross-host-faults-forward-direct.json"
+      ],
+      "acceptedScopeAndRemaining": "Mac/Linux Rust DESKTOP four D/R topologies: invalid/single-use invitation and Host-selected owner; role downgrade/typed forbidden. Concurrent invitation consumption remains local; other platforms/roles pending."
+    },
+    {
+      "id": "real-control-and-reconnect",
+      "localEvidence": "crates/meerkat-host/tests/peer_session.rs",
+      "coverage": "real DESKTOP handler, direct/private TLS relay, replacement, unknown result, resnapshot",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host.json",
+        "results/cross-host-faults.json",
+        "results/cross-host-faults-forward-direct.json",
+        "results/apple-linux-direct.json"
+      ],
+      "acceptedScopeAndRemaining": "Mac/Linux DESKTOP control/saved-credentials reconnect, process replacement/new epoch/stale grant and relay interruption; Apple SDK on macOS MOBILE restore. Physical network outage, discovery outage and complete required platforms pending; no cross-device unknown-result/resnapshot claim."
+    },
+    {
+      "id": "mobile-control-and-revocation",
+      "localEvidence": "crates/meerkat-host/tests/peer_mobile.rs",
+      "coverage": "real MOBILE owner session, input/approval, replacement/revocation isolation",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/apple-linux-direct.json",
+        "results/iphone-mac-lan.json",
+        "results/iphone-peer-metadata.json",
+        "results/iphone-linux-lan.json"
+      ],
+      "acceptedScopeAndRemaining": "Apple SDK on macOS to Linux MOBILE direct: real input/approval, legal resources and in-memory restore; physical iPhone LAN has limited user-observed photos/relaunch/background and Host metadata. Mobile cross-device revocation/replacement isolation, full phone resource oracle, relay and switching pending."
+    },
+    {
+      "id": "bulk-revocation-and-limits",
+      "localEvidence": "crates/meerkat-host/tests/peer_streams.rs",
+      "coverage": "resource grants, cancellation, buffers, revocation under pressure",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host.json",
+        "results/cross-host-faults.json",
+        "results/cross-host-faults-forward-direct.json",
+        "results/browser-linux.json"
+      ],
+      "acceptedScopeAndRemaining": "Mac/Linux Rust DESKTOP four topologies: resource/range/hash/cancel; ACK-before-FIN bulk revoke with owner/sibling survival. Chrome/Firefox to Linux private relay bounded concurrency/cancel separately covered. Other platforms and RSS/power/transport-byte ratio pending."
+    },
+    {
+      "id": "owner-settings-restart-pairing",
+      "localEvidence": "crates/meerkat-host/tests/peer_management.rs",
+      "coverage": "persist/restart, bind conflict retry, pair tracking and failed durable write",
+      "crossDevice": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host-faults.json",
+        "results/cross-host-faults-forward-direct.json"
+      ],
+      "acceptedScopeAndRemaining": "Cross-device owner SetDeviceRole/RevokeDevice and same-config Host process restart only. Product StartPairing, bind conflict retry and failed durable write remain local; fixture HostHandle invitations do not cover product management flow."
+    },
+    {
+      "id": "peer-admission-and-lifecycle",
+      "localEvidence": "crates/meerkat-host/tests/peer_lifecycle.rs",
+      "coverage": "bounded pending auth, timeout/cancel slot recovery, valid replacement at capacity, wrong proof/new-device refusal, control framing and disable identity retention",
+      "crossDevice": "NOT_RUN",
+      "acceptedScopeAndRemaining": "Local isolated loopback regressions only; no platform/WAN/release acceptance claim. Old WSS selectors are retired; independent legacy relay TLS probe remains under relay/verification."
+    },
+    {
+      "id": "browser-private-relay",
+      "runner": "python3 tools/connectivity-validation/run.py --case browser-relay --browser chrome --output /tmp/meerkat-browser-results",
+      "coverage": "Chrome/Firefox real Host control/resources and audited negatives",
+      "status": "PARTIAL",
+      "blocked": "Safari official WebDriver; remaining Host/platform combinations (including Windows); Web paused by user",
+      "paused": "PAUSED_BY_USER; existing Chrome/Firefox evidence retained; Safari and remaining Host combinations unaccepted",
+      "crossDeviceEvidence": [
+        "results/browser-linux.json"
+      ]
+    },
+    {
+      "id": "six-direct-paths",
+      "status": "PARTIAL",
+      "blocked": "Public IPv4/IPv6/manual or automatic mapping/hole-punching unaccepted; WAN/CGNAT investigation paused; full platforms pending",
+      "crossDeviceEvidence": [
+        "results/cross-host.json",
+        "results/cross-host-faults-forward-direct.json",
+        "results/apple-linux-direct.json",
+        "results/iphone-linux-lan.json",
+        "results/iphone-peer-metadata.json"
+      ],
+      "acceptedScopeAndRemaining": "Actual Mac/Linux LAN direct, Apple SDK to Linux and finite physical iPhone LAN evidence only; loopback excluded. Public IPv4/IPv6, manual/automatic mapping and hole punching unaccepted; WAN/CGNAT paused."
+    },
+    {
+      "id": "windows-product",
+      "status": "DEFERRED_BY_USER",
+      "blocked": "User requested leaving Windows unaccepted this round"
+    },
+    {
+      "id": "iphone-product-network-and-power",
+      "status": "PARTIAL",
+      "blocked": "Full phone resource/control/network/power oracle and required routes/platforms remain unaccepted",
+      "crossDeviceEvidence": [
+        "results/iphone-mac-lan.json",
+        "results/iphone-peer-metadata.json",
+        "results/iphone-linux-lan.json"
+      ],
+      "acceptedScopeAndRemaining": "Finite user-assisted physical iPhone to Mac/Linux LAN pairing/photos/App relaunch/background and Host metadata. No phone byte/hash/actual-route/power oracle, complete resources/control, relay, Keychain internal inspection or Wi-Fi/cellular switching."
+    },
+    {
+      "id": "production-relay-deployment",
+      "status": "PENDING",
+      "blocked": "No production deployment/proxy pressure/public-egress acceptance in this round"
+    },
+    {
+      "id": "wrong-host-business-identity",
+      "status": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host-wrong-peer.json"
+      ],
+      "coverage": "Mac Rust SDK to Linux real Host via private TLS Relay, three cases: independently valid wrong business binding at same actual EndpointId, exact Unauthorized identity refusal then same-invitation full positive DESKTOP control/resources/reconnect. Pre-PairProof refusal is SDK source trace, not wire counters.",
+      "blocked": "Other required platforms/routes unaccepted; G3 BLOCKED and Task12 GATED"
+    },
+    {
+      "id": "relay-capacity-product-survival",
+      "status": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host-capacity.json"
+      ],
+      "coverage": "Mac real Rust SDK to Linux Host, private TLS relay max_connections=2: third allowlisted identity refused while existing connections remain; resumed existing SDK completes actual control/resources/reconnect; same probe accepted after SDK releases slot, three repeats. Checkpoint pauses business requests during probe.",
+      "blocked": "Other platforms/routes, production proxy/slow TLS/half-open and larger handshake pressure unaccepted; G3 remains BLOCKED"
+    },
+    {
+      "id": "relay-incomplete-tls-product-isolation",
+      "status": "PARTIAL",
+      "crossDeviceEvidence": [
+        "results/cross-host-half-tls.json"
+      ],
+      "coverage": "Mac Rust SDK to Linux Host over private relay, three repeats: eight sockets send incomplete TLS records and remain client-side pending across real product control/resources/reconnect; exact sockets close and fresh authorized probe accepted",
+      "blocked": "No server-side handshake task/resource bound, TLS timeout, large-scale or production proxy pressure, slow-reader or other-platform claim; G3 BLOCKED"
+    }
+  ]
+}

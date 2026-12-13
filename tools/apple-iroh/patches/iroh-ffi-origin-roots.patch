@@ -1,0 +1,38 @@
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -284,0 +285,3 @@
++    /// Trust each DER root only at its specified HTTPS relay origin.
++    #[uniffi(default = None)]
++    pub relay_ca_roots: Option<HashMap<String, Vec<u8>>>,
+@@ -474,0 +478,19 @@
++        let mut builder = builder;
++        if let Some(roots) = options.relay_ca_roots {
++            if roots.len() > 32 {
++                return Err(IrohError::invalid_input("too many relay trust origins"));
++            }
++            for (origin, der) in roots {
++                let url = url::Url::parse(&origin)
++                    .map_err(|_| IrohError::invalid_input("invalid relay trust origin"))?;
++                if url.scheme() != "https" || url.origin().ascii_serialization() != origin
++                    || der.is_empty() || der.len() > 16 * 1024
++                {
++                    return Err(IrohError::invalid_input("invalid relay trust bundle"));
++                }
++                let tls = iroh_relay::tls::CaTlsConfig::custom_roots([der.into()])
++                    .client_config(iroh_relay::tls::default_provider())
++                    .map_err(|_| IrohError::invalid_input("invalid relay CA DER"))?;
++                builder = builder.relay_tls_config(url.into(), tls);
++            }
++        }
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -17,0 +18,4 @@
++exclude = ["meerkat-core"]
++
++[patch.crates-io]
++iroh = { path = "meerkat-core" }
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1514,2 +1513,0 @@
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e3689cab508af9bcef7816c1201b403595ec6aa20e7d15e1f9683bb4be4a5b17"

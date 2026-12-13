@@ -1,0 +1,9 @@
+#!/bin/sh
+# Forwards one Codex hook event to Meerkat. Never prints, never blocks, always exits 0.
+sock="${MEERKAT_LINK_SOCKET:-$HOME/Library/Application Support/Meerkat/link.sock}"
+if [ ! -S "$sock" ]; then cat >/dev/null; exit 0; fi
+curl --silent --max-time 1 --unix-socket "$sock" -X POST \
+  -H "Content-Type: application/json" \
+  -H "X-Meerkat-Parent: $PPID" \
+  --data-binary @- "http://meerkat/v1/codex" >/dev/null 2>&1
+exit 0

@@ -1,0 +1,1174 @@
+{
+  "date": "2026-11-07",
+  "scope": "isolated G0 API/echo probes; not product protocol acceptance",
+  "versions": {
+    "core": "1.4.1",
+    "relay": "1.4.1",
+    "ffi_version": "1.2.0",
+    "ffi_commit": "66a8d619a4d791d458d582f312df6e0ab42bc541",
+    "ffi_core_from_lock": "1.4.1",
+    "xcframework_sha256": "4a97b06ecb1d418e17a96a45b6c7e5d063a12a6dfb6600389a7b5b2ae21ae18a",
+    "license": "MIT OR Apache-2.0",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.2.0",
+    "xcode": "Xcode 27.2\nBuild version 27B52",
+    "ios_minimum": "17.5",
+    "wasm_bindgen": "0.2.130",
+    "experimental_ffi_patch": "swift/exporter.patch",
+    "experimental_ffi_patch_sha256": "4204e2379075056e5ff5af6f72145897f7a26636630f67e1003277361c64feb9",
+    "experimental_ffi_build": "source build, static lib; original XCFramework hash above is baseline only",
+    "windows_rustc": "rustc 1.99.0 (b940084d7 2026-09-28), x86_64-pc-windows-msvc",
+    "browsers": {
+      "chrome": "156.0.8078.80",
+      "firefox": "157.0",
+      "safari": "27.2"
+    }
+  },
+  "windows": {
+    "windows": [
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 1.9210740830021678,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":386,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 1.774441666999337,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":373,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 1.8851748330016562,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":369,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 1,
+        "exit_code": 1,
+        "elapsed": 18.033313542000542,
+        "stdout": "",
+        "oracle": false
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 2,
+        "exit_code": 1,
+        "elapsed": 18.02522137499909,
+        "stdout": "",
+        "oracle": false
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 3,
+        "exit_code": 1,
+        "elapsed": 18.036255291000998,
+        "stdout": "",
+        "oracle": false
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 4.302911792001396,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2448,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 4.274286457999551,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2694,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 4.010088667000673,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2546,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 2.258085208999546,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2192,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 2.351070458000322,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2287,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 2.3085144579999906,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2244,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      }
+    ],
+    "windows-firewall": [
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 4.239740917000745,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":359,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 1.8131120840007497,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":350,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-lan",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 1.731745208002394,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":357,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 0.27665991699905135,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":252,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 0.26197837499785237,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":248,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-lan",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 0.25834416600264376,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":245,\"exporter_match\":true,\"path\":\"direct\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 3.981695917002071,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2545,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 4.0398674579992075,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2437,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "windows-to-mac-public-relay",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 4.00553179200142,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":2473,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 1,
+        "exit_code": 0,
+        "elapsed": 6.684412791997602,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":6623,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 2,
+        "exit_code": 0,
+        "elapsed": 6.128291875000286,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":6070,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      },
+      {
+        "case": "mac-to-windows-public-relay",
+        "repeat": 3,
+        "exit_code": 0,
+        "elapsed": 7.148024666003039,
+        "stdout": "{\"bytes\":1048576,\"elapsed_ms\":7079,\"exporter_match\":true,\"path\":\"relay\",\"sha256\":\"631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769\",\"status\":\"PASS\"}",
+        "oracle": true
+      }
+    ]
+  },
+  "browsers": {
+    "chrome": {
+      "bulk": {
+        "browser": "chrome",
+        "records": [
+          {
+            "version": "156.0.8078.80",
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "secureContext": true,
+            "page_certificate": "self-signed; ignored only in isolated browser context"
+          },
+          {
+            "case": "p256-binding",
+            "result": "PASS P256/SHA256 Rust signature; modified exporter rejected"
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 1,
+            "elapsed": 2.2007230409981275,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 2,
+            "elapsed": 2.037520041998505,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 3,
+            "elapsed": 2.846777167000255,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 1,
+            "elapsed": 331.11400349999894,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 2,
+            "elapsed": 327.925262834,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 3,
+            "elapsed": 348.4227404999983,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          }
+        ],
+        "requests": [
+          "https://localhost:18766/",
+          "https://localhost:18766/app.js",
+          "https://localhost:18766/binding-fixture",
+          "https://localhost:18766/pkg/meerkat_browser_probe.js",
+          "https://localhost:18766/pkg/meerkat_browser_probe_bg.wasm",
+          "https://localhost:18766/web-config?slot=2",
+          "wss://api.creativeresolve.net:18443/relay"
+        ],
+        "page_errors": []
+      },
+      "lifecycle": [
+        {
+          "case": "unapproved-origin",
+          "repeat": 1,
+          "result": {
+            "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 1,
+          "result": {
+            "endpoint_id": "303c4396b77d24893f8d75bd409a1d9b7c7ef227bf6eb44b2f5085a933532c32",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "303c4396b77d24893f8d75bd409a1d9b7c7ef227bf6eb44b2f5085a933532c32",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 1,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 1,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 2,
+          "result": {
+            "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 2,
+          "result": {
+            "endpoint_id": "770aa878794771b73c4e87cfd6bc4774a18cb13d3e46a079913410b9a5dd6aee",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "770aa878794771b73c4e87cfd6bc4774a18cb13d3e46a079913410b9a5dd6aee",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 2,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 2,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 3,
+          "result": {
+            "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "5eb721af3bb3a6a8645249d0a0fe606c606e453122d7847d15f2e2b22db4df4e",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 3,
+          "result": {
+            "endpoint_id": "e4583ae6ac91cff4979fe71e31de94cfd9384a872c3b30dd82f510b68449a383",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "e4583ae6ac91cff4979fe71e31de94cfd9384a872c3b30dd82f510b68449a383",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 3,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 3,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "cdp-freeze-15s-resume-cancel-reconnect",
+          "repeat": 1,
+          "result": {
+            "pending_result": "connection lost",
+            "active": 0
+          },
+          "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+          "resource_proof": "JS registry only"
+        }
+      ],
+      "checks": {
+        "browser": "chrome",
+        "records": [
+          {
+            "version": "156.0.8078.80",
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "secureContext": true,
+            "page_certificate": "self-signed; ignored only in isolated browser context"
+          },
+          {
+            "case": "p256-binding",
+            "result": "PASS P256/SHA256 Rust signature; modified exporter rejected"
+          },
+          {
+            "case": "unknown-peer-no-data-observation",
+            "result": {
+              "error": "probe deadline exceeded after 0 bytes",
+              "active": 0
+            }
+          },
+          {
+            "case": "cancel-active-transfer-within-1s",
+            "result": {
+              "bytes_before_cancel": 65536,
+              "elapsed_ms": 34.30000000074506,
+              "result": {
+                "error": "connection lost"
+              },
+              "active": 0
+            }
+          },
+          {
+            "case": "two-tabs-distinct-identities",
+            "overlap_observed": true,
+            "results": [
+              "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+              "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            ]
+          }
+        ],
+        "requests": [
+          "https://localhost:18766/",
+          "https://localhost:18766/app.js",
+          "https://localhost:18766/binding-fixture",
+          "https://localhost:18766/pkg/meerkat_browser_probe.js",
+          "https://localhost:18766/pkg/meerkat_browser_probe_bg.wasm",
+          "https://localhost:18766/web-config?slot=1",
+          "wss://api.creativeresolve.net:18443/relay"
+        ],
+        "page_errors": []
+      }
+    },
+    "firefox": {
+      "bulk": {
+        "browser": "firefox",
+        "records": [
+          {
+            "version": "157.0",
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0",
+            "secureContext": true,
+            "page_certificate": "self-signed; ignored only in isolated browser context"
+          },
+          {
+            "case": "p256-binding",
+            "result": "PASS P256/SHA256 Rust signature; modified exporter rejected"
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 1,
+            "elapsed": 2.3927511670008244,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 2,
+            "elapsed": 3.2775871669982735,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 1048576,
+            "repeat": 3,
+            "elapsed": 3.7028084170015063,
+            "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 1,
+            "elapsed": 356.73491679200015,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 2,
+            "elapsed": 328.98938908299897,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          },
+          {
+            "case": "echo",
+            "bytes": 134217728,
+            "repeat": 3,
+            "elapsed": 321.22345858399785,
+            "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true",
+            "active_after": 0
+          }
+        ],
+        "requests": [
+          "https://localhost:18766/",
+          "https://localhost:18766/app.js",
+          "https://localhost:18766/binding-fixture",
+          "https://localhost:18766/pkg/meerkat_browser_probe.js",
+          "https://localhost:18766/pkg/meerkat_browser_probe_bg.wasm",
+          "https://localhost:18766/web-config?slot=3",
+          "wss://api.creativeresolve.net:18443/relay"
+        ],
+        "page_errors": []
+      },
+      "lifecycle": [
+        {
+          "case": "unapproved-origin",
+          "repeat": 1,
+          "result": {
+            "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 1,
+          "result": {
+            "endpoint_id": "e599cdc0fc96a83fd23d283f96a114adef3623255d72eb9217f5aba99f7abd23",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "e599cdc0fc96a83fd23d283f96a114adef3623255d72eb9217f5aba99f7abd23",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 1,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 1,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 2,
+          "result": {
+            "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 2,
+          "result": {
+            "endpoint_id": "aba42256aa5be55996b11b62422e115c6ab81fc957ec6b2db257f0a4b1f28726",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "aba42256aa5be55996b11b62422e115c6ab81fc957ec6b2db257f0a4b1f28726",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 2,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 2,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 3,
+          "result": {
+            "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "b489df7b29b0ff91b5bca4e1398bc779abad3bd09b529290c76a21eaac08be9d",
+              "event": "access_denied",
+              "reason": "origin_not_allowed"
+            }
+          }
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 3,
+          "result": {
+            "endpoint_id": "9ef400a1ac5f3af0edd45b9d5c61ecaf1d77fe500ba6c2d9fafbc64aeff06c57",
+            "error": "probe deadline exceeded after 0 bytes",
+            "active": 0,
+            "bytes": 0,
+            "relay_decision": {
+              "endpoint_id": "9ef400a1ac5f3af0edd45b9d5c61ecaf1d77fe500ba6c2d9fafbc64aeff06c57",
+              "event": "access_denied",
+              "reason": "not_allowlisted"
+            }
+          }
+        },
+        {
+          "case": "close-active-page",
+          "repeat": 3,
+          "page_closed": true,
+          "ws_closed_events": [
+            false
+          ],
+          "resource_proof": "page only; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "new-page-after-close",
+          "repeat": 3,
+          "result": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "freeze",
+          "status": "BLOCKED",
+          "reason": "No genuine Firefox page-freeze control in this harness; background tab is not suspension"
+        }
+      ],
+      "checks": {
+        "browser": "firefox",
+        "records": [
+          {
+            "version": "157.0",
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0",
+            "secureContext": true,
+            "page_certificate": "self-signed; ignored only in isolated browser context"
+          },
+          {
+            "case": "p256-binding",
+            "result": "PASS P256/SHA256 Rust signature; modified exporter rejected"
+          },
+          {
+            "case": "unknown-peer-no-data-observation",
+            "result": {
+              "error": "probe deadline exceeded after 0 bytes",
+              "active": 0
+            }
+          },
+          {
+            "case": "cancel-active-transfer-within-1s",
+            "result": {
+              "bytes_before_cancel": 65536,
+              "elapsed_ms": 34,
+              "result": {
+                "error": "connection lost"
+              },
+              "active": 0
+            }
+          },
+          {
+            "case": "two-tabs-distinct-identities",
+            "overlap_observed": true,
+            "results": [
+              "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+              "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            ]
+          }
+        ],
+        "requests": [
+          "https://localhost:18766/",
+          "https://localhost:18766/app.js",
+          "https://localhost:18766/binding-fixture",
+          "https://localhost:18766/pkg/meerkat_browser_probe.js",
+          "https://localhost:18766/pkg/meerkat_browser_probe_bg.wasm",
+          "https://localhost:18766/web-config?slot=1",
+          "wss://api.creativeresolve.net:18443/relay"
+        ],
+        "page_errors": []
+      }
+    },
+    "safari": {
+      "bulk": [
+        {
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+          "secureContext": true,
+          "page_certificate": "local self-signed; acceptInsecureCerts only for this test"
+        },
+        {
+          "case": "p256-binding",
+          "value": "PASS P256/SHA256 Rust signature; modified exporter rejected"
+        },
+        {
+          "case": "echo",
+          "bytes": 1048576,
+          "repeat": 1,
+          "elapsed": 2.1702076670007955,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "echo",
+          "bytes": 1048576,
+          "repeat": 2,
+          "elapsed": 2.1007294169976376,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "echo",
+          "bytes": 1048576,
+          "repeat": 3,
+          "elapsed": 2.122049124998739,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "echo",
+          "bytes": 134217728,
+          "repeat": 1,
+          "elapsed": 361.6075513329997,
+          "value": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        },
+        {
+          "case": "echo",
+          "bytes": 134217728,
+          "repeat": 2,
+          "elapsed": 416.97974954200254,
+          "value": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        },
+        {
+          "case": "echo",
+          "bytes": 134217728,
+          "repeat": 3,
+          "elapsed": 341.98580929200034,
+          "value": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        }
+      ],
+      "lifecycle": [
+        {
+          "case": "unapproved-origin",
+          "repeat": 1,
+          "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+            "event": "access_denied",
+            "reason": "origin_not_allowed"
+          }
+        },
+        {
+          "case": "unknown-peer",
+          "repeat": 1,
+          "error": "probe deadline exceeded after 0 bytes"
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 1,
+          "endpoint_id": "207ddf5ae31afa96ba696658a1c25a15f938884b42f903f2d8831d67d48247dc",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "207ddf5ae31afa96ba696658a1c25a15f938884b42f903f2d8831d67d48247dc",
+            "event": "access_denied",
+            "reason": "not_allowlisted"
+          }
+        },
+        {
+          "case": "cancel-active-transfer-within-1s",
+          "repeat": 1,
+          "value": {
+            "result": {
+              "error": "connection lost"
+            },
+            "elapsed_ms": 35,
+            "bytes_before_cancel": 65536,
+            "active": 0
+          }
+        },
+        {
+          "case": "close-tab-and-reconnect",
+          "repeat": 1,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+          "resource_proof": "closed browser window; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 2,
+          "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+            "event": "access_denied",
+            "reason": "origin_not_allowed"
+          }
+        },
+        {
+          "case": "unknown-peer",
+          "repeat": 2,
+          "error": "probe deadline exceeded after 0 bytes"
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 2,
+          "endpoint_id": "4aa14fad1f36ea313d3a16d0dc2cacec42d0ed1629bc86a58d39532be75e010a",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "4aa14fad1f36ea313d3a16d0dc2cacec42d0ed1629bc86a58d39532be75e010a",
+            "event": "access_denied",
+            "reason": "not_allowlisted"
+          }
+        },
+        {
+          "case": "cancel-active-transfer-within-1s",
+          "repeat": 2,
+          "value": {
+            "result": {
+              "error": "connection lost"
+            },
+            "elapsed_ms": 39,
+            "bytes_before_cancel": 65536,
+            "active": 0
+          }
+        },
+        {
+          "case": "close-tab-and-reconnect",
+          "repeat": 2,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+          "resource_proof": "closed browser window; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "unapproved-origin",
+          "repeat": 3,
+          "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "b2c6488b80262fd33d4b470fe5c9dbdb967e25829b2c561c8a852b989803d174",
+            "event": "access_denied",
+            "reason": "origin_not_allowed"
+          }
+        },
+        {
+          "case": "unknown-peer",
+          "repeat": 3,
+          "error": "probe deadline exceeded after 0 bytes"
+        },
+        {
+          "case": "unallowlisted-identity",
+          "repeat": 3,
+          "endpoint_id": "092955f488ec1b0e7e19da02032732b955ef17594bf9209e924067ca04ca3cd8",
+          "bytes": 0,
+          "active": 0,
+          "error": "probe deadline exceeded after 0 bytes",
+          "relay_decision": {
+            "endpoint_id": "092955f488ec1b0e7e19da02032732b955ef17594bf9209e924067ca04ca3cd8",
+            "event": "access_denied",
+            "reason": "not_allowlisted"
+          }
+        },
+        {
+          "case": "cancel-active-transfer-within-1s",
+          "repeat": 3,
+          "value": {
+            "result": {
+              "error": "connection lost"
+            },
+            "elapsed_ms": 36,
+            "bytes_before_cancel": 65536,
+            "active": 0
+          }
+        },
+        {
+          "case": "close-tab-and-reconnect",
+          "repeat": 3,
+          "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true",
+          "resource_proof": "closed browser window; Rust task/socket inventory unavailable"
+        },
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 1,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        },
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 2,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        },
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 3,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        },
+        {
+          "case": "freeze",
+          "status": "BLOCKED",
+          "reason": "Safari WebDriver has no genuine page-freeze API; no suspension claim"
+        }
+      ],
+      "two_tabs": [
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 1,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        },
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 2,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        },
+        {
+          "case": "two-tabs-distinct-identities",
+          "repeat": 3,
+          "overlap_observed": true,
+          "results": [
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            },
+            {
+              "value": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "soak": {
+    "status": "PASS",
+    "elapsed_seconds": 1821.7265154999986,
+    "result": {
+      "bytes": 117964800,
+      "elapsed_ms": 1821694,
+      "exporter_match": true,
+      "path": "relay",
+      "sha256": "2becf1f6c996f9a42f7842b9b9977db157eb8930fa18d3d2977e1022c1a916b7",
+      "status": "PASS"
+    }
+  },
+  "swift_cancel_macos": [
+    {
+      "repeat": 1,
+      "exit": 0,
+      "stdout": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=3.000066916 seconds; socket/task inventory not asserted\n",
+      "stderr": ""
+    },
+    {
+      "repeat": 2,
+      "exit": 0,
+      "stdout": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=2.999995292 seconds; socket/task inventory not asserted\n",
+      "stderr": ""
+    },
+    {
+      "repeat": 3,
+      "exit": 0,
+      "stdout": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=3.001449875 seconds; socket/task inventory not asserted\n",
+      "stderr": ""
+    }
+  ],
+  "swift_cancel_iphone": [
+    {
+      "repeat": 1,
+      "result": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=3.005077834 seconds; socket/task inventory not asserted"
+    },
+    {
+      "repeat": 2,
+      "result": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=3.004637167 seconds; socket/task inventory not asserted"
+    },
+    {
+      "repeat": 3,
+      "result": "FAIL Swift Task.cancel completed_within_1s=false explicit_close_duration=3.003777792 seconds; socket/task inventory not asserted"
+    }
+  ],
+  "iphone_exporter_p256_log": [
+    "RUNNING 2026-11-07T08:07:19Z network=unknown",
+    "PASS P256/SHA256 Rust signature verified by CryptoKit; modified exporter rejected",
+    "PASS time=2026-11-07T08:07:22Z bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 initialPaths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 141, stats: PeerProbe.PathStatsRecord(rttMs: 141, udpTxDatagrams: 3, udpTxBytes: 3726, udpRxDatagrams: 1, udpRxBytes: 1200, cwnd: 12000, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1200))] paths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 43, stats: PeerProbe.PathStatsRecord(rttMs: 43, udpTxDatagrams: 921, udpTxBytes: 1087591, udpRxDatagrams: 963, udpRxBytes: 1087705, cwnd: 113410, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1452))] exporter=MATCH context_separation=PASS",
+    "RUNNING 2026-11-07T08:09:20Z network=unknown",
+    "PASS P256/SHA256 Rust signature verified by CryptoKit; modified exporter rejected",
+    "PASS time=2026-11-07T08:09:23Z bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 initialPaths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 140, stats: PeerProbe.PathStatsRecord(rttMs: 140, udpTxDatagrams: 3, udpTxBytes: 3726, udpRxDatagrams: 1, udpRxBytes: 1200, cwnd: 12000, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1200))] paths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 42, stats: PeerProbe.PathStatsRecord(rttMs: 42, udpTxDatagrams: 910, udpTxBytes: 1087210, udpRxDatagrams: 950, udpRxBytes: 1087331, cwnd: 75558, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1452))] exporter=MATCH context_separation=PASS",
+    "RUNNING 2026-11-07T08:10:12Z network=unknown",
+    "PASS P256/SHA256 Rust signature verified by CryptoKit; modified exporter rejected",
+    "PASS time=2026-11-07T08:10:14Z bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 initialPaths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 129, stats: PeerProbe.PathStatsRecord(rttMs: 129, udpTxDatagrams: 3, udpTxBytes: 3726, udpRxDatagrams: 1, udpRxBytes: 1200, cwnd: 12000, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1200))] paths=[PeerProbe.PathSnapshot(id: \"0\", isSelected: true, remoteAddr: \"https://api.creativeresolve.net:18443/\", isIp: false, isRelay: true, rttMs: 41, stats: PeerProbe.PathStatsRecord(rttMs: 41, udpTxDatagrams: 917, udpTxBytes: 1087435, udpRxDatagrams: 950, udpRxBytes: 1087253, cwnd: 133261, congestionEvents: 0, lostPackets: 0, lostBytes: 0, currentMtu: 1452))] exporter=MATCH context_separation=PASS"
+  ],
+  "cleanup": {
+    "windows_temporary_firewall_rule": "removed and absence checked",
+    "windows_temporary_key": "confirmed absent; no scoped probe process and no temporary rule",
+    "remote_test_relay": "stopped; TCP/UDP18443 listener and PID absent",
+    "local_test_services": "two Hosts, HTTPS server and Safari WebDriver stopped; PIDs absent",
+    "iphone_probe": "terminated confirmed test PID148",
+    "cloud_security_group": "user-opened TCP/UDP18443 rules remain; user console cleanup required"
+  },
+  "websocket_blocked": [
+    {
+      "repeat": 1,
+      "elapsed": 5.019832999998471,
+      "result": {
+        "error": "probe deadline exceeded after 0 bytes",
+        "active": 0
+      },
+      "websocket_errors": [
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404"
+      ],
+      "http_status": []
+    },
+    {
+      "repeat": 2,
+      "elapsed": 5.011427082998125,
+      "result": {
+        "error": "probe deadline exceeded after 0 bytes",
+        "active": 0
+      },
+      "websocket_errors": [
+        "WebSocket is closed before the connection is established.",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "WebSocket is closed before the connection is established."
+      ],
+      "http_status": []
+    },
+    {
+      "repeat": 3,
+      "elapsed": 5.012794250000297,
+      "result": {
+        "error": "probe deadline exceeded after 0 bytes",
+        "active": 0
+      },
+      "websocket_errors": [
+        "Error during WebSocket handshake: Unexpected response code: 404",
+        "WebSocket is closed before the connection is established."
+      ],
+      "http_status": []
+    }
+  ],
+  "review_corrections": [
+    "Old Promise-returning two-tab launch rejected by overlap assertion; new launch returns void and observes both active.",
+    "Old timeout-only Origin evidence rejected by new oracle; every negative now matches a post-checkpoint relay denial for the exact EndpointId.",
+    "Cancellation requires nonzero echo progress, independent 1s deadline and rejects probe-deadline errors."
+  ]
+}

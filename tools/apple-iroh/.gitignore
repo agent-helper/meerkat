@@ -1,0 +1,6 @@
+/Build/
+/Artifacts/
+/.build/
+/.swiftpm/
+/Sources/MeerkatIroh/iroh_ffi.swift
+**/__pycache__/

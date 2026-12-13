@@ -1,0 +1,96 @@
+[workspace]
+# Virtual workspace: no package at the root, so a set resolver (an edition can't imply one).
+resolver = "3"
+# Plain `cargo run` / `build` / `test` / `clippy` / `packager` act on these: `cargo run` starts the
+# desktop app. `--workspace` adds the connectivity server, the Host CLI (`host/`) and the agent client crates.
+default-members = [
+    "desktop",
+    "crates/meerkat-host",
+    "crates/meerkat-protocol",
+    "crates/meerkat-presentation",
+    "crates/meerkat-service-manager",
+    "crates/meerkat-client",
+    "crates/meerkat-release",
+]
+members = [
+    "desktop",
+    "crates/claude-code-sdk",
+    "crates/codex-app-server",
+    "crates/meerkat-host",
+    "crates/meerkat-protocol",
+    "crates/meerkat-presentation",
+    "crates/meerkat-service-manager",
+    "crates/meerkat-client",
+    "crates/meerkat-release",
+    "host",
+    "crates/meerkat-protocol/gen",
+    "crates/meerkat-connectivity",
+    "crates/process-guard",
+    "connectivity-server",
+]
+
+[workspace.package]
+edition = "2024"
+license = "SUL-1.0"
+publish = false
+
+[workspace.dependencies]
+libc = "0.2.191"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tokio = "1.54"
+hex = "0.4.3"
+ring = "0.17.14"
+base64 = "0.23.1"
+subtle = "2.6.1"
+tokio-util = "0.7.20"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+clap = { version = "4.6.7", features = ["derive", "env"] }
+
+# Profiles apply workspace-wide, so they stay here. `release` is the desktop app's.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Keep application code debuggable while avoiding unoptimized layout and
+# rendering costs during tab switching and native window dragging.
+[profile.dev.package.gpui]
+opt-level = 2
+
+[profile.dev.package.gpui_platform_windows]
+opt-level = 2
+
+[profile.dev.package.gpui-base]
+opt-level = 2
+
+[profile.dev.package.gpui-component]
+opt-level = 2
+
+[profile.dev.package.taffy]
+opt-level = 2
+
+# The connectivity server runs long term: a panicking connection task must not take
+# the process down, its backtraces need symbols, and size matters less than for
+# the desktop app. `panic` cannot be overridden per package, hence a separate
+# profile.
+[profile.relay]
+inherits = "release"
+opt-level = 3
+panic = "unwind"
+strip = "debuginfo"
+
+# The Host service (`host/`, bin `meerkat-host`) runs for days under launchd: a panic must
+# unwind so its cleanup and exit status still happen (launchd relaunches only a failed
+# exit), unlike the desktop app's `panic = "abort"`.
+[profile.host]
+inherits = "release"
+panic = "unwind"
+
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+iroh = { path = "vendor/iroh" }

@@ -1,0 +1,29 @@
+[package]
+name = "claude-code-sdk"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[features]
+test-support = []
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "process", "io-util", "sync", "time", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(windows)'.dependencies]
+process-guard = { path = "../process-guard" }
+
+[[bin]]
+name = "fake-claude"
+path = "tests/support/fake_cli.rs"
+required-features = ["test-support"]

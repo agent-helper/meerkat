@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew Meerkat private relay TLS certificate
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/meerkat-private-relay/renew-linux.sh
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/meerkat-private-relay
+UMask=0077

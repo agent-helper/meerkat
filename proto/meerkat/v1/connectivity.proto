@@ -1,0 +1,117 @@
+// ALPN meerkat/1. Every message has a validated u32 big-endian length prefix.
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/desktop.proto";
+import "meerkat/v1/frame.proto";
+import "meerkat/v1/resource.proto";
+
+message PeerCapabilities {
+  uint32 max_frame_bytes = 1;
+  uint32 max_bulk_streams = 2;
+}
+
+enum PeerStreamKind {
+  PEER_STREAM_KIND_UNSPECIFIED = 0;
+  PEER_STREAM_KIND_CONTROL = 1;
+  PEER_STREAM_KIND_ATTACHMENT = 2;
+}
+
+// First message on the unique client-initiated control stream; <= 64 KiB.
+message PeerHello {
+  uint32 version = 1;
+  PeerCapabilities capabilities = 2;
+}
+
+message PeerChallenge {
+  bytes nonce = 1;
+  bytes connection_id = 2;
+  PeerIdentityBinding binding = 3;
+  PeerCapabilities capabilities = 4;
+  uint32 version = 5;
+}
+
+// P-256 signature over canonical transcript; never raw protobuf serialization.
+message PeerAuthenticate {
+  string device_id = 1;
+  bytes signature = 2;
+}
+
+// Invitation is a one-time secret, not relay admission or a permanent credential.
+message PeerPair {
+  bytes invitation = 1;
+  bytes device_public_key = 2;
+  string device_name = 3;
+  bytes signature = 4;
+}
+
+message PeerAuthenticated {
+  string device_id = 1;
+  bytes connection_id = 2;
+}
+
+message PeerStreamPreface {
+  uint32 version = 1;
+  PeerStreamKind kind = 2;
+  string transfer_id = 3;
+  bytes grant = 4;
+  string resource_id = 5;
+  uint64 offset = 6;
+  uint64 length = 7;
+  PeerTransferDirection direction = 8;
+  string epoch = 9;
+}
+
+enum PeerErrorCode {
+  PEER_ERROR_CODE_UNSPECIFIED = 0;
+  PEER_ERROR_CODE_INCOMPATIBLE = 1;
+  PEER_ERROR_CODE_UNAUTHENTICATED = 2;
+  PEER_ERROR_CODE_FORBIDDEN = 3;
+  PEER_ERROR_CODE_RESOURCE_LIMIT = 4;
+  PEER_ERROR_CODE_MALFORMED = 5;
+}
+
+message PeerError {
+  PeerErrorCode code = 1;
+}
+
+// The length-prefixed control payload is always this envelope. Reject missing or
+// out-of-phase bodies; never guess a message type by attempting protobuf decodes.
+message PeerControl {
+  oneof body {
+    PeerHello hello = 1;
+    PeerChallenge challenge = 2;
+    PeerAuthenticate authenticate = 3;
+    PeerPair pair = 4;
+    PeerAuthenticated authenticated = 5;
+    PeerResourceGrant grant = 6;
+    PeerError error = 7;
+    Frame frame = 8;
+  }
+}
+
+// At most 64 KiB of data and 1 KiB envelope; terminal result is Host-authored.
+message PeerAttachmentFrame {
+  oneof body {
+    PeerAttachmentChunk chunk = 1;
+    PeerAttachmentAck ack = 2;
+    PeerAttachmentResult result = 3;
+    PeerAttachmentError error = 4;
+  }
+}
+message PeerAttachmentChunk {
+  uint64 offset = 1;
+  bytes data = 2;
+}
+message PeerAttachmentAck {
+  uint64 next_offset = 1;
+}
+message PeerAttachmentResult {
+  uint64 total_bytes = 1;
+  bytes sha256 = 2;
+  DesktopAttachmentUploadResult upload = 3;
+}
+message PeerAttachmentError {
+  string code = 1;
+}

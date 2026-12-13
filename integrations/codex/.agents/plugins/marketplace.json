@@ -1,0 +1,12 @@
+{
+  "name": "meerkat",
+  "interface": { "displayName": "Meerkat" },
+  "plugins": [
+    {
+      "name": "meerkat-link",
+      "source": { "source": "local", "path": "./meerkat-link" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
+      "category": "Developer Tools"
+    }
+  ]
+}

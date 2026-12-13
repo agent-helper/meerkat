@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "name": "dynamic-relay",
+      "link": "meerkat://pair#QE4XODVIPULV6VVDKRTMGTD6ZTFY3CURWTXDPIS56YHVXD6JWOKJB4C43JHGQQSEGO7WKK6WLGXRX2ICRMKJ7KAZ5GYV7F5AGSDQMKQAAEBAGBAFAYDQQCIKBMGA2DQPEJZGK3DBPEXGK6DBNVYGYZJOMNXW2",
+      "binding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "1",
+        "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+      },
+      "invitation": "AAECAwQFBgcICQoLDA0ODw",
+      "addresses": [],
+      "relays": [
+        "https://relay.example.com/"
+      ]
+    },
+    {
+      "name": "direct-only",
+      "link": "meerkat://pair#QE4XODVIPULV6VVDKRTMGTD6ZTFY3CURWTXDPIS56YHVXD6JWOKJB4C43JHGQQSEGO7WKK6WLGXRX2ICRMKJ7KAZ5GYV7F5AGSDQMKQAAEBAGBAFAYDQQCIKBMGA2DQPDMYTSMROGAXDELRRHI2DIMZHLMZDAMBRHJSGEOB2HIYV2ORUG43DCNI",
+      "binding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "1",
+        "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+      },
+      "invitation": "AAECAwQFBgcICQoLDA0ODw",
+      "addresses": [
+        {
+          "host": "192.0.2.1",
+          "port": 443
+        },
+        {
+          "host": "2001:db8::1",
+          "port": 47615
+        }
+      ],
+      "relays": []
+    },
+    {
+      "name": "custom-relays",
+      "link": "meerkat://pair#QE4XODVIPULV6VVDKRTMGTD6ZTFY3CURWTXDPIS56YHVXD6JWOKJB4C43JHGQQSEGO7WKK6WLGXRX2ICRMKJ7KAZ5GYV7F5AGSDQMKQAAEBAGBAFAYDQQCIKBMGA2DQPERNTEMBQGE5GIYRYHI5DEXJ2HA2DIM5AAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYJOMV4GC3LQNRSS433SM45DQNBUGM",
+      "binding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "1",
+        "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+      },
+      "invitation": "AAECAwQFBgcICQoLDA0ODw",
+      "addresses": [],
+      "relays": [
+        "https://[2001:db8::2]:8443/",
+        "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.org:8443/"
+      ]
+    }
+  ]
+}

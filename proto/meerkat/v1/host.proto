@@ -1,0 +1,92 @@
+// Host service 的公共握手与管理结果。认证由 transport/设备握手先完成；
+// profile 不授予权限，role 由服务端从已认证身份获取。
+syntax = "proto3";
+
+package meerkat.v1;
+
+enum ClientProfile {
+  CLIENT_PROFILE_UNSPECIFIED = 0;
+  CLIENT_PROFILE_MOBILE = 1;
+  CLIENT_PROFILE_DESKTOP = 2;
+}
+
+enum DeviceRole {
+  DEVICE_ROLE_UNSPECIFIED = 0;
+  DEVICE_ROLE_CONTROLLER = 1;
+  DEVICE_ROLE_OWNER = 2;
+}
+
+// 服务身份与本次进程运行分开；机器名与 endpoint 都不作为 Host ID。
+message HostIdentity {
+  string host_id = 1;
+  string epoch = 2;
+  uint32 protocol_revision = 3;
+  string service_version = 4;
+  // 本次运行的进程号，与 epoch 一样随重启改变；仅供显示与排查，不作为身份。
+  optional uint32 process_id = 5;
+  // 运行 Host 的操作系统及其版本，仅供显示（如 "macOS" / "26.1"、"Ubuntu" / "24.04"、
+  // "Windows" / "11 24H2"）；读不到时缺省，客户端不据此判断能力。
+  optional string os_name = 6;
+  optional string os_version = 7;
+  // Host 自己的配置目录，供客户端显示与“拷贝路径”，不承诺文件格式。
+  optional string config_dir = 8;
+}
+
+message ServiceCapabilities {
+  // Host 支持完整桌面投影。
+  bool desktop = 1;
+  // 本连接拥有并且 Host 支持管理能力；不是客户端自报的权限。
+  bool management = 2;
+  // Read-only GitHub workspace operations on this Host.
+  bool github = 3;
+  // Supports the github_repo_refresh workspace operation.
+  bool github_icon_refresh = 4;
+}
+
+// 已认证连接的协议协商；不能替代认证。尚未接入当前 /v1 消息信封。
+message ServiceHello {
+  string request_id = 1;
+  uint32 protocol_revision = 2;
+  ClientProfile profile = 3;
+}
+
+message RelayQadPort {
+  string relay_url = 1;
+  uint32 udp_port = 2;
+}
+
+message RelayQadConfig {
+  repeated RelayQadPort ports = 1;
+}
+
+message ManagedConnection {
+  string control_origin = 1;
+  string deployment_id = 2;
+  repeated string relay_urls = 3;
+  bool relay_ready = 4;
+}
+
+message ServiceWelcome {
+  string request_id = 1;
+  HostIdentity identity = 2;
+  ClientProfile profile = 3;
+  DeviceRole role = 4;
+  ServiceCapabilities capabilities = 5;
+  // Friendly machine name for authenticated mobile clients, never an identity.
+  optional string host_name = 6;
+  RelayQadConfig relay_qad = 7;
+  ManagedConnection managed_connection = 8;
+}
+
+// 保存成功与配置生效是不同事实；保存失败应返回业务错误。
+enum SettingsDisposition {
+  SETTINGS_DISPOSITION_UNSPECIFIED = 0;
+  SETTINGS_DISPOSITION_APPLIED = 1;
+  SETTINGS_DISPOSITION_RESTART_REQUIRED = 2;
+}
+
+message SettingsUpdateResult {
+  uint64 revision = 1;
+  SettingsDisposition disposition = 2;
+  repeated string pending_fields = 3;
+}

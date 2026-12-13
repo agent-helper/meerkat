@@ -1,0 +1,6 @@
+{
+  "name": "meerkat-link",
+  "version": "0.1.0",
+  "description": "Reports when Codex sessions need you to the Meerkat desktop app. Observe-only: it never answers or changes anything.",
+  "author": { "name": "Meerkat" }
+}

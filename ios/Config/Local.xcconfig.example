@@ -1,0 +1,6 @@
+// Copy this file to Local.xcconfig (gitignored) and fill in your Apple Developer Team ID.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+
+// If you are using a different Apple Developer account, override the Bundle ID
+// because com.agent-meerkat.meerkat is already registered.
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.meerkat

@@ -1,0 +1,422 @@
+diff --git a/src/endpoint.rs b/src/endpoint.rs
+index 88ce75a..452c97b 100644
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -218,0 +219,3 @@ pub struct EndpointOptions {
++    /// Disable UPnP/PCP/NAT-PMP probing for explicitly private experiments.
++    #[uniffi(default = false)]
++    pub disable_port_mapping: bool,
+@@ -299,0 +303,32 @@ pub struct ConnectionStats {
++/// One-shot operation cancellation. Shared across FFI without modifying generated Swift.
++#[derive(uniffi::Object)]
++pub struct CancellationHandle {
++    state: tokio::sync::watch::Sender<bool>,
++}
++#[uniffi::export]
++impl CancellationHandle {
++    #[uniffi::constructor]
++    pub fn new() -> Self {
++        Self {
++            state: tokio::sync::watch::channel(false).0,
++        }
++    }
++    pub fn cancel(&self) {
++        self.state.send_replace(true);
++    }
++}
++impl Default for CancellationHandle {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++impl CancellationHandle {
++    async fn cancelled(&self) {
++        let mut receiver = self.state.subscribe();
++        let _ = receiver.wait_for(|cancelled| *cancelled).await;
++    }
++}
++fn operation_cancelled() -> IrohError {
++    anyhow::anyhow!("operation cancelled").into()
++}
++
+@@ -353,0 +389,5 @@ impl Endpoint {
++        let builder = if options.disable_port_mapping {
++            builder.portmapper_config(iroh::endpoint::PortmapperConfig::Disabled)
++        } else {
++            builder
++        };
+@@ -425,0 +466,15 @@ impl Endpoint {
++    /// Cancel the Rust dial future explicitly. After it returns, dropping all endpoint
++    /// owners without starting graceful close allows the upstream drop/abort path.
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn connect_cancellable(
++        &self,
++        addr: &EndpointAddr,
++        alpn: &[u8],
++        cancel: &CancellationHandle,
++    ) -> Result<Connection, IrohError> {
++        tokio::select! { biased;
++            _ = cancel.cancelled() => Err(operation_cancelled()),
++            result = self.connect(addr, alpn) => result,
++        }
++    }
++
+@@ -588,0 +644,18 @@ impl Connection {
++    /// Export channel binding material using the established TLS session.
++    /// The experimental FFI bounds output allocation to 4096 bytes.
++    pub fn export_keying_material(
++        &self,
++        label: Vec<u8>,
++        context: Vec<u8>,
++        length: u32,
++    ) -> Result<Vec<u8>, IrohError> {
++        if length == 0 || length > 4096 {
++            return Err(anyhow::anyhow!("exporter length must be 1..=4096").into());
++        }
++        let mut output = vec![0; length as usize];
++        self.inner
++            .export_keying_material(&mut output, &label, &context)
++            .map_err(|_| anyhow::anyhow!("TLS exporter failed"))?;
++        Ok(output)
++    }
++
+@@ -812,0 +886,31 @@ impl SendStream {
++    /// Bounded-chunk write with terminal cancellation: a partially written frame
++    /// must not be resumed. Cancellation after acquiring the stream sends RESET.
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn write_all_cancellable(
++        &self,
++        buf: &[u8],
++        cancel: &CancellationHandle,
++    ) -> Result<(), IrohError> {
++        if buf.len() > 1_048_576 {
++            return Err(anyhow::anyhow!("cancellable chunk exceeds 1 MiB").into());
++        }
++        let mut stream = tokio::select! { biased;
++            _=cancel.cancelled()=>return Err(operation_cancelled()),
++            stream=self.0.lock()=>stream,
++        };
++        let result = tokio::select! { biased;
++            _=cancel.cancelled()=>None,
++            result=stream.write_all(buf)=>Some(result),
++        };
++        match result {
++            Some(result) => {
++                result?;
++                Ok(())
++            }
++            None => {
++                let _ = stream.reset(1u32.into());
++                Err(operation_cancelled())
++            }
++        }
++    }
++
+@@ -893,0 +998,32 @@ impl RecvStream {
++    /// Bounded-chunk exact read. Cancellation while reading sends STOP_SENDING:
++    /// bytes may already be consumed, so callers must abandon this framed stream.
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn read_exact_cancellable(
++        &self,
++        size: u32,
++        cancel: &CancellationHandle,
++    ) -> Result<Vec<u8>, IrohError> {
++        if size > 1_048_576 {
++            return Err(anyhow::anyhow!("cancellable chunk exceeds 1 MiB").into());
++        }
++        let mut stream = tokio::select! { biased;
++            _=cancel.cancelled()=>return Err(operation_cancelled()),
++            stream=self.0.lock()=>stream,
++        };
++        let mut buf = vec![0; size as usize];
++        let result = tokio::select! { biased;
++            _=cancel.cancelled()=>None,
++            result=stream.read_exact(&mut buf)=>Some(result),
++        };
++        match result {
++            Some(result) => {
++                result?;
++                Ok(buf)
++            }
++            None => {
++                let _ = stream.stop(1u32.into());
++                Err(operation_cancelled())
++            }
++        }
++    }
++
+@@ -1250,0 +1387,274 @@ mod tests {
++
++#[cfg(test)]
++mod cancellation_g0_tests {
++    use super::*;
++    use std::time::{Duration, Instant};
++    const ALPN: &[u8] = b"meerkat-cancel/1";
++    async fn isolated() -> Endpoint {
++        Endpoint::bind(EndpointOptions {
++            preset: Some(preset_minimal()),
++            bind_addr: Some("127.0.0.1:0".into()),
++            disable_port_mapping: true,
++            alpns: Some(vec![ALPN.to_vec()]),
++            ..Default::default()
++        })
++        .await
++        .unwrap()
++    }
++    async fn released(sockets: Vec<String>, start: Instant) {
++        for socket in sockets {
++            loop {
++                match std::net::UdpSocket::bind(&socket) {
++                    Ok(_) => break,
++                    Err(_) if start.elapsed() < Duration::from_secs(1) => {
++                        tokio::time::sleep(Duration::from_millis(5)).await
++                    }
++                    Err(e) => panic!("socket not released within 1s: {e}"),
++                }
++            }
++        }
++    }
++    #[tokio::test]
++    async fn pending_dial_cancellation_is_idempotent() {
++        let ep = isolated().await;
++        let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
++        let id = iroh::SecretKey::from_bytes(&[77; 32]).public();
++        let addr = EndpointAddr::new(
++            &id.into(),
++            None,
++            vec![sink.local_addr().unwrap().to_string()],
++        );
++        let token = CancellationHandle::new();
++        let dial = ep.connect_cancellable(&addr, ALPN, &token);
++        tokio::pin!(dial);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(100), &mut dial)
++                .await
++                .is_err()
++        );
++        let start = Instant::now();
++        token.cancel();
++        token.cancel();
++        let result = tokio::time::timeout(Duration::from_millis(500), &mut dial)
++            .await
++            .expect("cancel hung");
++        assert!(
++            result
++                .err()
++                .unwrap()
++                .to_string()
++                .contains("operation cancelled")
++        );
++        // The scoped owner-release test below separately verifies actual socket release.
++        assert!(start.elapsed() < Duration::from_secs(1));
++    }
++    #[tokio::test]
++    async fn cancelled_ffi_dial_releases_unique_endpoint_owner() {
++        let ep = isolated().await;
++        let sockets = ep.bound_sockets();
++        let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
++        let addr = EndpointAddr::new(
++            &iroh::SecretKey::from_bytes(&[78; 32]).public().into(),
++            None,
++            vec![sink.local_addr().unwrap().to_string()],
++        );
++        let token = CancellationHandle::new();
++        let start;
++        {
++            let dial = ep.connect_cancellable(&addr, ALPN, &token);
++            tokio::pin!(dial);
++            assert!(
++                tokio::time::timeout(Duration::from_millis(100), &mut dial)
++                    .await
++                    .is_err()
++            );
++            start = Instant::now();
++            token.cancel();
++            assert!(
++                tokio::time::timeout(Duration::from_millis(500), &mut dial)
++                    .await
++                    .unwrap()
++                    .is_err()
++            );
++        }
++        drop(ep);
++        released(sockets, start).await;
++        eprintln!("FFI_CANCEL_DROP_MS={}", start.elapsed().as_millis());
++    }
++    async fn pair() -> (Endpoint, Endpoint, Connection, Connection) {
++        let host = isolated().await;
++        let client = isolated().await;
++        let address = host.addr();
++        let (server, remote) = tokio::join!(
++            async { host.inner.accept().await.unwrap().await.unwrap() },
++            client.connect(&address, ALPN)
++        );
++        (host, client, Connection::wrap(server), remote.unwrap())
++    }
++    #[tokio::test]
++    async fn cancel_pending_read_stops_stream_and_releases_mutex() {
++        let (host, client, server, remote) = pair().await;
++        let stream = remote.open_bi().await.unwrap();
++        stream.send.write_all(b"open").await.unwrap();
++        let peer = server.accept_bi().await.unwrap();
++        assert_eq!(peer.recv.read_exact(4).await.unwrap(), b"open");
++        let token = CancellationHandle::new();
++        {
++            let read = stream.recv.read_exact_cancellable(1, &token);
++            tokio::pin!(read);
++            assert!(
++                tokio::time::timeout(Duration::from_millis(100), &mut read)
++                    .await
++                    .is_err()
++            );
++            token.cancel();
++            let error = tokio::time::timeout(Duration::from_millis(500), &mut read)
++                .await
++                .unwrap()
++                .unwrap_err();
++            assert!(error.to_string().contains("operation cancelled"));
++        }
++        // A pending read no longer owns the stream mutex, and peer sees STOP_SENDING.
++        let stopped = tokio::time::timeout(Duration::from_secs(1), peer.send.stopped())
++            .await
++            .unwrap()
++            .unwrap();
++        assert_eq!(stopped, Some(1));
++        remote.close(0, &[]).unwrap();
++        drop((stream, peer, remote, server));
++        let sockets = client.bound_sockets();
++        let start = Instant::now();
++        drop(client);
++        drop(host);
++        released(sockets, start).await;
++    }
++    #[tokio::test]
++    async fn cancel_backpressured_write_resets_stream_and_releases_mutex() {
++        let (host, client, server, remote) = pair().await;
++        let stream = remote.open_bi().await.unwrap();
++        stream.send.write_all(b"open").await.unwrap();
++        let peer = server.accept_bi().await.unwrap();
++        assert_eq!(peer.recv.read_exact(4).await.unwrap(), b"open");
++        let token = CancellationHandle::new();
++        let block = vec![0u8; 65536];
++        {
++            let write = async {
++                for _ in 0..4096 {
++                    stream.send.write_all_cancellable(&block, &token).await?;
++                }
++                Ok::<(), IrohError>(())
++            };
++            tokio::pin!(write);
++            assert!(
++                tokio::time::timeout(Duration::from_millis(200), &mut write)
++                    .await
++                    .is_err()
++            );
++            token.cancel();
++            let error = tokio::time::timeout(Duration::from_millis(500), &mut write)
++                .await
++                .unwrap()
++                .unwrap_err();
++            assert!(error.to_string().contains("operation cancelled"));
++        }
++        // Polling reset proves this operation abandoned its stream and didn't just return early.
++        assert_eq!(
++            tokio::time::timeout(Duration::from_secs(1), peer.recv.received_reset())
++                .await
++                .unwrap()
++                .unwrap(),
++            Some(1)
++        );
++        remote.close(0, &[]).unwrap();
++        drop((stream, peer, remote, server));
++        let sockets = client.bound_sockets();
++        let start = Instant::now();
++        drop(client);
++        drop(host);
++        released(sockets, start).await;
++    }
++    #[tokio::test]
++    async fn cancellation_before_subscription_is_not_lost() {
++        let ep = isolated().await;
++        let sockets = ep.bound_sockets();
++        let token = CancellationHandle::new();
++        token.cancel();
++        let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
++        let addr = EndpointAddr::new(
++            &iroh::SecretKey::from_bytes(&[79; 32]).public().into(),
++            None,
++            vec![sink.local_addr().unwrap().to_string()],
++        );
++        let result = tokio::time::timeout(
++            Duration::from_millis(100),
++            ep.connect_cancellable(&addr, ALPN, &token),
++        )
++        .await
++        .unwrap();
++        assert!(
++            result
++                .err()
++                .unwrap()
++                .to_string()
++                .contains("operation cancelled")
++        );
++        let start = Instant::now();
++        drop(ep);
++        released(sockets, start).await;
++    }
++    #[tokio::test]
++    async fn cancelling_mutex_waiter_does_not_stop_lock_owner() {
++        let (host, client, server, remote) = pair().await;
++        let stream = remote.open_bi().await.unwrap();
++        stream.send.write_all(b"open").await.unwrap();
++        let peer = server.accept_bi().await.unwrap();
++        peer.recv.read_exact(4).await.unwrap();
++        let owner_cancel = CancellationHandle::new();
++        let waiter_cancel = CancellationHandle::new();
++        {
++            let owner = stream.recv.read_exact_cancellable(1, &owner_cancel);
++            tokio::pin!(owner);
++            assert!(
++                tokio::time::timeout(Duration::from_millis(50), &mut owner)
++                    .await
++                    .is_err()
++            );
++            let waiter = stream.recv.read_exact_cancellable(1, &waiter_cancel);
++            tokio::pin!(waiter);
++            assert!(
++                tokio::time::timeout(Duration::from_millis(50), &mut waiter)
++                    .await
++                    .is_err()
++            );
++            waiter_cancel.cancel();
++            assert!(
++                tokio::time::timeout(Duration::from_millis(100), &mut waiter)
++                    .await
++                    .unwrap()
++                    .unwrap_err()
++                    .to_string()
++                    .contains("operation cancelled")
++            );
++            assert!(
++                tokio::time::timeout(Duration::from_millis(50), &mut owner)
++                    .await
++                    .is_err()
++            );
++            peer.send.write_all(b"x").await.unwrap();
++            assert_eq!(
++                tokio::time::timeout(Duration::from_secs(1), &mut owner)
++                    .await
++                    .unwrap()
++                    .unwrap(),
++                b"x"
++            );
++        }
++        remote.close(0, &[]).unwrap();
++        drop((stream, peer, remote, server));
++        let sockets = client.bound_sockets();
++        let start = Instant::now();
++        drop(client);
++        drop(host);
++        released(sockets, start).await;
++    }
++}

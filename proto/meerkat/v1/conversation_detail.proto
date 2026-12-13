@@ -1,0 +1,224 @@
+// Desktop 的独立会话明细页；不使用手机投影的条数/正文裁剪规则。
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/common.proto";
+import "meerkat/v1/control.proto";
+import "meerkat/v1/conversation.proto";
+import "meerkat/v1/desktop.proto";
+import "meerkat/v1/host.proto";
+
+message DesktopConversation {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  DesktopTranscriptPage transcript = 4;
+  repeated DesktopPending pending = 5;
+  Failure error = 6;
+  // Independent of message paging; absent means currently hidden, not an empty task list.
+  Plan plan = 7;
+  bool reading = 8;
+  bool stale = 9;
+  optional string pending_unavailable_reason = 10;
+  // 正在运行、尚未结束的工具调用，按开始先后（最新在后）；随会话 revision 变化。
+  repeated DesktopInFlightCall in_flight = 11;
+}
+
+enum DesktopInFlightKind {
+  DESKTOP_IN_FLIGHT_KIND_UNSPECIFIED = 0;
+  // target：命令行。
+  DESKTOP_IN_FLIGHT_KIND_RUNNING = 1;
+  // target：文件路径（以下三种同）。
+  DESKTOP_IN_FLIGHT_KIND_EDITING = 2;
+  DESKTOP_IN_FLIGHT_KIND_CREATING = 3;
+  DESKTOP_IN_FLIGHT_KIND_READING = 4;
+  // target：搜索内容。
+  DESKTOP_IN_FLIGHT_KIND_SEARCHING = 5;
+  DESKTOP_IN_FLIGHT_KIND_SEARCHING_WEB = 6;
+  // target：网址。
+  DESKTOP_IN_FLIGHT_KIND_OPENING_WEB = 7;
+  // 启动子代理；target 为空。
+  DESKTOP_IN_FLIGHT_KIND_LAUNCHING_AGENT = 8;
+  // 其他工具；target 为工具名。
+  DESKTOP_IN_FLIGHT_KIND_CALLING = 9;
+}
+
+message DesktopInFlightCall {
+  // Agent 的调用 ID，在同时进行的调用之间唯一。
+  string id = 1;
+  DesktopInFlightKind kind = 2;
+  string target = 3;
+}
+
+message DesktopTranscriptPage {
+  // 正文消息的绝对 index；不同于旧 Item 的消息/活动混合 index。
+  uint64 start = 1;
+  // 至多 200 条，仍受编码字节预算约束；每条正文原样保留。
+  repeated Message messages = 2;
+  repeated DesktopActivity activities = 3;
+  repeated DesktopTurnUsage usage = 4;
+  // 有更早消息时为 start（且大于 0），下一次读取使用 before=start。
+  optional uint64 previous_before = 5;
+  optional string warning = 6;
+  DesktopContextWindow context_window = 7;
+}
+
+message DesktopContextWindow {
+  uint64 used = 1;
+  uint64 capacity = 2;
+}
+
+message DesktopActivity {
+  // 这批活动发生在前 after 条正文消息之后，位于本页 [start,end] 内。
+  uint64 after = 1;
+  repeated DesktopActivityStep steps = 2;
+}
+
+message DesktopActivityStep {
+  // 未知 kind 的展示兜底，不得为空。
+  string summary = 1;
+  oneof kind {
+    FileChange file = 10;
+    Command command = 11;
+    Subagent subagent = 12;
+    DesktopToolCall tool = 13;
+  }
+}
+
+enum DesktopToolState {
+  DESKTOP_TOOL_STATE_UNSPECIFIED = 0;
+  DESKTOP_TOOL_STATE_RUNNING = 1;
+  DESKTOP_TOOL_STATE_COMPLETED = 2;
+  DESKTOP_TOOL_STATE_FAILED = 3;
+  DESKTOP_TOOL_STATE_CANCELLED = 4;
+}
+
+message DesktopToolCall {
+  // Host 分配的资源 ID，不能跨 turn/attempt 复用原生局部编号。
+  string id = 1;
+  string name = 2;
+  string input = 3;
+  // 不带表示尚无输出；带空串表示确实收到空输出。不能据此推断完成。
+  optional string output = 4;
+  DesktopToolState state = 5;
+  bool output_truncated = 6;
+  // 可继续读取时的 opaque cursor；不能自行从输出长度重建。
+  optional string output_cursor = 7;
+  optional string native_id = 8;
+  optional string native_turn_id = 9;
+}
+
+message DesktopTokens {
+  uint64 input = 1;
+  uint64 cache_read = 2;
+  uint64 cache_write = 3;
+  uint64 output = 4;
+  uint64 reasoning = 5;
+}
+
+message DesktopTurnUsage {
+  uint64 after = 1;
+  optional string native_turn_id = 2;
+  optional uint64 duration_ms = 3;
+  // 不带表示未知，不能构造零 token 作为替代。usage 不代表执行终态。
+  DesktopTokens tokens = 4;
+}
+
+enum DesktopPendingKind {
+  DESKTOP_PENDING_KIND_UNSPECIFIED = 0;
+  DESKTOP_PENDING_KIND_APPROVAL = 1;
+  DESKTOP_PENDING_KIND_QUESTION = 2;
+  DESKTOP_PENDING_KIND_PLAN = 3;
+}
+
+// 选择是什么，客户端据此本地化标签；label 只是英文兜底。
+enum DesktopApprovalChoiceKind {
+  DESKTOP_APPROVAL_CHOICE_KIND_UNSPECIFIED = 0;
+  DESKTOP_APPROVAL_CHOICE_KIND_ALLOW_ONCE = 1;
+  // detail：Codex 授权的目录（可为空）或 Claude 的规则 JSON。
+  DESKTOP_APPROVAL_CHOICE_KIND_ALLOW_FOR_SESSION = 2;
+  // 写入持久规则，范围见 scope；detail 为规则。
+  DESKTOP_APPROVAL_CHOICE_KIND_ALLOW_ALWAYS = 3;
+  DESKTOP_APPROVAL_CHOICE_KIND_DENY = 4;
+  DESKTOP_APPROVAL_CHOICE_KIND_CANCEL = 5;
+  // 记住网络拒绝规则（Codex）；detail 为规则。
+  DESKTOP_APPROVAL_CHOICE_KIND_REMEMBER_DENIAL = 6;
+  // 按 start_mode 开始执行计划。
+  DESKTOP_APPROVAL_CHOICE_KIND_START_PLAN = 7;
+  // 继续规划；RespondChoice 可带 feedback（要改什么）。
+  DESKTOP_APPROVAL_CHOICE_KIND_KEEP_PLANNING = 8;
+}
+
+// ALLOW_ALWAYS 的持久范围。
+enum DesktopApprovalScope {
+  DESKTOP_APPROVAL_SCOPE_UNSPECIFIED = 0;
+  // Codex execpolicy 规则。
+  DESKTOP_APPROVAL_SCOPE_RULE = 1;
+  // Codex 网络主机规则。
+  DESKTOP_APPROVAL_SCOPE_NETWORK_HOST = 2;
+  // Claude 的 localSettings / projectSettings / userSettings。
+  DESKTOP_APPROVAL_SCOPE_LOCAL_PROJECT = 3;
+  DESKTOP_APPROVAL_SCOPE_SHARED_PROJECT = 4;
+  DESKTOP_APPROVAL_SCOPE_USER = 5;
+}
+
+message DesktopApprovalChoice {
+  // Host 提供的 opaque 选择 ID，绑定 pending/session/attempt，不是任意 Harness RPC。
+  string id = 1;
+  string label = 2;
+  string detail = 3;
+  bool requires_review = 4;
+  DesktopApprovalChoiceKind kind = 5;
+  DesktopApprovalScope scope = 6;
+  // 仅 START_PLAN：计划开始后的权限模式。
+  optional PermissionId start_mode = 7;
+  // 主按钮；每个 pending 至多一个。
+  bool primary = 8;
+}
+
+message DesktopPending {
+  string id = 1;
+  DesktopPendingKind kind = 2;
+  string summary = 3;
+  // 原生 Harness 的动态结构，JSON 文本；不是 Host 内部状态序列化。
+  optional string detail_json = 4;
+  bool detail_truncated = 5;
+  optional string detail_cursor = 6;
+  // 仅完整读取该版本后由 Host 发出，不得与 detail_truncated 同时出现。
+  optional string review_token = 7;
+  repeated DesktopApprovalChoice choices = 8;
+  // 问题类 pending 所问的问题，按 Agent 的顺序；用 DesktopRespondAnswers 回答。
+  repeated PendingQuestion questions = 9;
+  optional string unavailable_reason = 10;
+}
+
+// 游标绑定特定资源版本；版本不再可读时返回 stale_cursor，不拼接不同版本。
+message DesktopToolOutputPage {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  string tool_id = 3;
+  string version = 4;
+  string text = 5;
+  optional string next_cursor = 6;
+}
+
+message DesktopPendingDetailPage {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  string pending_id = 3;
+  string version = 4;
+  // 原生 JSON 的连续 UTF-8 文本片段，拼完后才解析；单片不一定是合法 JSON。
+  string json_chunk = 5;
+  optional string next_cursor = 6;
+  // 只有同一版本完整读取完后发出，与 next_cursor 互斥。
+  optional string review_token = 7;
+}
+
+message DesktopImageData {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  // 此次返回字节的元数据；必须 available，bytes 与 data 长度一致。
+  ImageRef image = 3;
+  bytes data = 4;
+}

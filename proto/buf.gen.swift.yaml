@@ -1,0 +1,6 @@
+version: v2
+plugins:
+  - local: ../ios/MeerkatKit/.build/protoc-gen-swift-cache/protoc-gen-swift
+    out: .
+    opt:
+      - Visibility=Internal

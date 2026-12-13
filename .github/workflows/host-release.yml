@@ -1,0 +1,218 @@
+name: Host Release
+
+on:
+  push:
+    tags:
+      - 'host-v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    name: Tag matches host/Cargo.toml
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compare versions
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          tag_version="${TAG#host-v}"
+          crate_version=$(sed -n 's/^version = "\(.*\)"/\1/p' host/Cargo.toml | head -n 1)
+          echo "tag: $tag_version, host/Cargo.toml: $crate_version"
+          test -n "$crate_version"
+          test "$tag_version" = "$crate_version"
+
+  linux-checks:
+    needs: check
+    uses: ./.github/workflows/host-linux.yml
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # One identity for all platforms of this release (the script's rule: 1..40 of [A-Za-z0-9_-]).
+      MEERKAT_HOST_BUILD_ID: ${{ github.sha }}
+    outputs:
+      revision: ${{ steps.identity.outputs.revision }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # The oldest supported runner image: the Host links against its glibc, so it runs
+          # on that release and every newer one.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: host-release-${{ matrix.target }}
+
+      - name: Test the macOS installer
+        if: runner.os == 'macOS'
+        run: bash scripts/tests/test_linux_installer.sh Darwin
+
+      - name: Test the Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/tests/test_windows_installer.ps1
+
+      - name: Build and sign the Host
+        shell: bash
+        env:
+          MEERKAT_DEFAULT_RELAY_URL: ${{ vars.MEERKAT_DEFAULT_RELAY_URL }}
+          MEERKAT_DEFAULT_RELAY_QAD_PORT: ${{ vars.MEERKAT_DEFAULT_RELAY_QAD_PORT }}
+        run: scripts/build_host_service.sh --out dist-host
+
+      - name: Check the Host identity
+        shell: bash
+        id: identity
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#host-v}"
+          file="dist-host/meerkat-host-$version-${{ matrix.target }}"
+          if [[ "$RUNNER_OS" == Windows ]]; then file+=".exe"; fi
+          info=$("$file" version --json)
+          jq -e --arg v "$version" --arg id "$GITHUB_SHA" '.version == $v and .build_id == $id and (.protocol_revision | type == "number" and . > 0 and floor == .)' <<< "$info"
+          echo "revision=$(jq -r .protocol_revision <<< "$info")" >> "$GITHUB_OUTPUT"
+
+      - name: Package Windows Host and verify embedded executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.Substring(6)
+          $dir = (Resolve-Path dist-host).Path
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $compiler /V2 "/DVERSION=$version" "/DASSET_DIR=$dir" host/windows-setup.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Join-Path $dir "Meerkat-Host-$version-Windows-x64-Setup.exe"
+          $unpacked = Join-Path $env:RUNNER_TEMP 'host-setup-contents'
+          7z x $setup "-o$unpacked" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($program in 'meerkat-host', 'meerkat-hook') {
+            $files = @(Get-ChildItem $unpacked -Recurse -File -Filter "$program.exe")
+            $source = Join-Path $dir "$program-$version-x86_64-pc-windows-msvc.exe"
+            if ($files.Count -ne 1 -or (Get-FileHash $files[0].FullName).Hash -ne (Get-FileHash $source).Hash) {
+              throw "Unexpected packaged $program.exe"
+            }
+          }
+
+      - name: Sign and notarize the standalone macOS Host
+        if: runner.os == 'macOS'
+        env:
+          TAG: ${{ github.ref_name }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MEERKAT_DEVELOPER_ID: ${{ secrets.MEERKAT_DEVELOPER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: bash scripts/ci_sign_macos.sh --host "dist-host/meerkat-host-${TAG#host-v}-aarch64-apple-darwin"
+
+      - name: Upload Host files
+        uses: actions/upload-artifact@v7
+        with:
+          name: host-${{ matrix.target }}
+          path: dist-host/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # The release key is a secret of the `host-release` environment (repository owners can
+  # require a reviewer there; see host/README.md). Only the signing step sees it: nothing in
+  # this job restores a cargo cache, and the release tool is built in a step without it, so
+  # no build script or cached artifact ever runs with the key in its environment.
+  publish:
+    name: Publish Release
+    needs: [build, linux-checks]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    environment: host-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Build the release tool
+        run: cargo build --locked -p meerkat-release --bin meerkat-release
+
+      - name: Download Host files
+        uses: actions/download-artifact@v7
+        with:
+          pattern: host-*
+          path: dist-host
+          merge-multiple: true
+
+      - name: Write the manifest
+        env:
+          VERSION_TAG: ${{ github.ref_name }}
+          REVISION: ${{ needs.build.outputs.revision }}
+        run: |
+          version="${VERSION_TAG#host-v}"
+          target/debug/meerkat-release manifest --version "$version" --revision "$REVISION" --build-id "$GITHUB_SHA" \
+            --out dist-host/meerkat-host-manifest.json dist-host/meerkat-*-"$version"-*
+
+      - name: Sign the manifest
+        env:
+          MEERKAT_RELEASE_KEY: ${{ secrets.MEERKAT_RELEASE_KEY }}
+        run: |
+          target/debug/meerkat-release sign --key-env MEERKAT_RELEASE_KEY \
+            dist-host/meerkat-host-manifest.json
+          ls -l dist-host
+
+      - name: Verify all signed release assets
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for asset in dist-host/meerkat-*-"${TAG#host-v}"-*; do
+            target/debug/meerkat-release verify dist-host/meerkat-host-manifest.json "$asset"
+          done
+
+      - name: Create the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          version="${VERSION_TAG#host-v}"
+          gh release create "$VERSION_TAG" --verify-tag dist-host/meerkat-*-"$version"-* "dist-host/Meerkat-Host-$version-Windows-x64-Setup.exe" \
+            dist-host/meerkat-host-manifest.json dist-host/meerkat-host-manifest.json.sig \
+            --title "Meerkat Host $version" \
+            --notes "Meerkat Host $version for Linux x86_64, macOS arm64 and Windows x64. See the [Host installation guide](https://github.com/agent-helper/meerkat/blob/main/README.md#安装独立-host) for online installation and updates."

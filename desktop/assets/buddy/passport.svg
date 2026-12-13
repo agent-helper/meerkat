@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="288" viewBox="0 0 240 144">
+  <title>AI Passport front with A, B, Menu, and PWR</title>
+  <rect x="81" y="5" width="79" height="134" rx="12" fill="#667884" stroke="#a1b2bd"/>
+  <rect x="85" y="9" width="71" height="126" rx="9" fill="#303b45" stroke="#7a8d9b"/>
+  <rect x="111" y="12" width="19" height="5" rx="2.5" fill="#111b25" stroke="#8da1af"/>
+  <rect x="91" y="23" width="51" height="69" rx="5" fill="#111b25" stroke="#536878"/>
+  <rect x="97" y="30" width="16" height="2" rx="1" fill="#536878"/>
+  <rect x="91" y="100" width="43" height="29" rx="3" fill="#404f5b"/>
+  <path d="M145 104v21m4-23v25m4-23v21" stroke="#8da1af" stroke-linecap="round"/>
+  <rect x="157" y="30" width="5" height="13" rx="2" fill="#3aa8d5"/>
+  <rect x="157" y="49" width="5" height="13" rx="2" fill="#3aa8d5"/>
+  <rect x="157" y="68" width="5" height="13" rx="2" fill="#3aa8d5"/>
+  <rect x="78" y="27" width="5" height="13" rx="2" fill="#8195a4"/>
+  <path d="M79 34H47m115 3h23m-23 19h23m-23 19h23" fill="none" stroke="#8195a4"/>
+  <g fill="#8195a4" font-family="sans-serif" font-weight="bold" font-size="10">
+    <text x="20" y="37">PWR</text>
+    <text x="190" y="40">A</text>
+    <text x="190" y="59">B</text>
+    <text x="190" y="78">Menu</text>
+  </g>
+</svg>

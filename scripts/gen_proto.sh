@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Regenerates the committed protobuf code (Rust and Swift) from proto/.
+# Usage: scripts/gen_proto.sh [RUST_OUT_DIR SWIFT_OUT_DIR]   (defaults: the committed locations)
+# Needs: buf, cargo, and a Swift toolchain (DEVELOPER_DIR is defaulted to Xcode.app).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RUST_OUT="${1:-$ROOT/crates/meerkat-protocol/src/gen}"
+SWIFT_OUT="${2:-$ROOT/ios/MeerkatKit/Sources/MeerkatKit/Protocol/Generated}"
+KIT="$ROOT/ios/MeerkatKit"
+PLUGIN_DIR="$KIT/.build/protoc-gen-swift-cache"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+BUF="${BUF:-$(command -v buf || echo "$HOME/go/bin/buf")}"
+
+# Rust (protox + prost-build, no protoc).
+cargo run -q --manifest-path "$ROOT/Cargo.toml" -p meerkat-protocol-gen -- "$RUST_OUT"
+
+# Swift: build protoc-gen-swift from the exact swift-protobuf version MeerkatKit resolved.
+(cd "$KIT" && swift package resolve >/dev/null)
+CHECKOUT="$KIT/.build/checkouts/swift-protobuf"
+REV="$(git -C "$CHECKOUT" rev-parse HEAD)"
+if [ ! -x "$PLUGIN_DIR/protoc-gen-swift" ] || [ "$(cat "$PLUGIN_DIR/revision" 2>/dev/null)" != "$REV" ]; then
+  (cd "$CHECKOUT" && swift build -c release --product protoc-gen-swift --scratch-path "$PLUGIN_DIR/build" >/dev/null)
+  mkdir -p "$PLUGIN_DIR"
+  cp "$PLUGIN_DIR/build/release/protoc-gen-swift" "$PLUGIN_DIR/protoc-gen-swift"
+  echo "$REV" >"$PLUGIN_DIR/revision"
+fi
+
+rm -rf "$SWIFT_OUT"
+mkdir -p "$SWIFT_OUT"
+(cd "$ROOT/proto" && "$BUF" generate --template buf.gen.swift.yaml --output "$SWIFT_OUT" .)

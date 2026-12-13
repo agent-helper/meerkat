@@ -1,0 +1,224 @@
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -219,6 +219,12 @@
+     /// Disable UPnP/PCP/NAT-PMP probing for explicitly private experiments.
+     #[uniffi(default = false)]
+     pub disable_port_mapping: bool,
++    /// Use only system DNS servers, with no public fallback. Explicit opt-in.
++    #[uniffi(default = false)]
++    pub system_dns_only: bool,
++    /// Bind only bind_addr, clearing default IP transports. Requires bind_addr.
++    #[uniffi(default = false)]
++    pub single_bind: bool,
+     /// Provide a specific secret key, identifying this endpoint. Must be 32 bytes long.
+     #[uniffi(default = None)]
+     pub secret_key: Option<Vec<u8>>,
+@@ -381,6 +387,12 @@
+         if let Some(relay_mode) = options.relay_mode {
+             wrapper.relay_mode(&relay_mode);
+         }
++        if options.single_bind {
++            if options.bind_addr.is_none() {
++                return Err(anyhow::anyhow!("single_bind requires bind_addr").into());
++            }
++            wrapper.map(|builder| builder.clear_ip_transports());
++        }
+         if let Some(addr) = options.bind_addr {
+             wrapper.bind_addr(addr)?;
+         }
+@@ -388,6 +400,13 @@
+         let builder = wrapper.take_inner()?;
+         let builder = if options.disable_port_mapping {
+             builder.portmapper_config(iroh::endpoint::PortmapperConfig::Disabled)
++        } else {
++            builder
++        };
++        let builder = if options.system_dns_only {
++            builder.dns_resolver(private_dns_resolver(
++                iroh::dns::DnsResolver::builder().with_system_defaults(),
++            ))
+         } else {
+             builder
+         };
+@@ -1658,3 +1677,181 @@
+         released(sockets, start).await;
+     }
+ }
++
++#[cfg(test)]
++mod private_dns_tests {
++    use super::*;
++    #[tokio::test]
++    async fn explicit_system_dns_only_endpoint_uses_private_configuration() {
++        let endpoint = Endpoint::bind(EndpointOptions {
++            preset: Some(preset_minimal()),
++            bind_addr: Some("127.0.0.1:0".into()),
++            disable_port_mapping: true,
++            system_dns_only: true,
++            ..Default::default()
++        })
++        .await
++        .unwrap();
++        assert!(!endpoint.bound_sockets().is_empty());
++    }
++}
++
++fn private_dns_resolver(builder: iroh::dns::Builder) -> iroh::dns::DnsResolver {
++    builder.disable_fallback().build()
++}
++
++#[cfg(test)]
++mod private_dns_oracle_tests {
++    use super::*;
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    use std::time::Duration;
++    async fn dns_server(
++        answer: bool,
++    ) -> (
++        iroh::dns::NameserverConfig,
++        Arc<AtomicUsize>,
++        tokio::task::JoinHandle<()>,
++    ) {
++        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
++        let address = socket.local_addr().unwrap();
++        let count = Arc::new(AtomicUsize::new(0));
++        let observed = count.clone();
++        let task = tokio::spawn(async move {
++            let mut buffer = [0; 512];
++            loop {
++                let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
++                observed.fetch_add(1, Ordering::SeqCst);
++                assert!(len >= 12);
++                // Keep only the DNS question, excluding optional EDNS records.
++                let mut question_end = 12;
++                while buffer[question_end] != 0 {
++                    question_end += 1 + usize::from(buffer[question_end]);
++                    assert!(question_end < len);
++                }
++                question_end += 5; // terminating zero, QTYPE and QCLASS
++                assert!(question_end <= len);
++                let mut response = buffer[..question_end].to_vec();
++                response[2] = 0x81;
++                response[3] = if answer { 0x80 } else { 0x83 };
++                response[6..12].fill(0);
++                if answer {
++                    response[7] = 1;
++                    response.extend_from_slice(&[
++                        0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4, 127, 0, 0, 1,
++                    ]);
++                }
++                socket.send_to(&response, peer).await.unwrap();
++            }
++        });
++        (
++            iroh::dns::NameserverConfig::udp(address.ip()).with_port(address.port()),
++            count,
++            task,
++        )
++    }
++    #[tokio::test]
++    async fn private_dns_preserves_primary_resolution_but_never_queries_fallback() {
++        let (fallback, fallback_queries, fallback_task) = dns_server(false).await;
++        // Positive control: default resolver with no primary uses THIS local
++        // fallback, proving that the observation socket can detect real requests.
++        let ordinary = iroh::dns::DnsResolver::builder()
++            .fallback_nameserver_configs([fallback.clone()])
++            .build();
++        assert!(
++            ordinary
++                .lookup_ipv4("positive.test", Duration::from_secs(1))
++                .await
++                .is_err()
++        );
++        let before = fallback_queries.load(Ordering::SeqCst);
++        assert!(before > 0, "positive control did not query fallback");
++        let private = private_dns_resolver(
++            iroh::dns::DnsResolver::builder().fallback_nameserver_configs([fallback.clone()]),
++        );
++        assert!(
++            private
++                .lookup_ipv4("negative.test", Duration::from_secs(1))
++                .await
++                .is_err()
++        );
++        assert_eq!(
++            fallback_queries.load(Ordering::SeqCst),
++            before,
++            "private resolver queried configured fallback without a primary"
++        );
++        let (primary, primary_queries, primary_task) = dns_server(true).await;
++        let private = private_dns_resolver(
++            iroh::dns::DnsResolver::builder()
++                .add_nameserver_config(primary)
++                .fallback_nameserver_configs([fallback]),
++        );
++        let ips: Vec<_> = private
++            .lookup_ipv4("primary.test", Duration::from_secs(1))
++            .await
++            .unwrap()
++            .collect();
++        assert_eq!(ips, vec!["127.0.0.1".parse::<std::net::IpAddr>().unwrap()]);
++        assert!(primary_queries.load(Ordering::SeqCst) > 0);
++        assert_eq!(fallback_queries.load(Ordering::SeqCst), before);
++        primary_task.abort();
++        fallback_task.abort();
++        let _ = tokio::join!(primary_task, fallback_task);
++    }
++}
++
++#[cfg(test)]
++mod single_bind_tests {
++    use super::*;
++    fn options(address: Option<String>) -> EndpointOptions {
++        EndpointOptions {
++            preset: Some(preset_minimal()),
++            bind_addr: address,
++            disable_port_mapping: true,
++            system_dns_only: true,
++            single_bind: true,
++            ..Default::default()
++        }
++    }
++    #[tokio::test]
++    async fn single_bind_is_exact_and_socket_is_released() {
++        let endpoint = Endpoint::bind(options(Some("127.0.0.1:0".into())))
++            .await
++            .unwrap();
++        let sockets = endpoint.bound_sockets();
++        endpoint.close().await.unwrap();
++        drop(endpoint);
++        assert_eq!(sockets.len(), 1, "unexpected listener: {sockets:?}");
++        let address: std::net::SocketAddr = sockets[0].parse().unwrap();
++        assert_eq!(
++            address.ip(),
++            "127.0.0.1".parse::<std::net::IpAddr>().unwrap()
++        );
++        assert_ne!(address.port(), 0);
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
++        loop {
++            match std::net::UdpSocket::bind(address) {
++                Ok(rebound) => {
++                    assert_eq!(rebound.local_addr().unwrap(), address);
++                    break;
++                }
++                Err(_) if std::time::Instant::now() < deadline => {
++                    tokio::time::sleep(std::time::Duration::from_millis(5)).await
++                }
++                Err(error) => panic!("closed endpoint retained UDP socket: {error}"),
++            }
++        }
++    }
++    #[tokio::test]
++    async fn single_bind_rejects_occupied_port_and_missing_address() {
++        let occupied = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
++        let address = occupied.local_addr().unwrap();
++        if let Ok(endpoint) = Endpoint::bind(options(Some(address.to_string()))).await {
++            endpoint.close().await.unwrap();
++            panic!("occupied port silently selected another listener");
++        }
++        if let Ok(endpoint) = Endpoint::bind(options(None)).await {
++            endpoint.close().await.unwrap();
++            panic!("single_bind without address must fail");
++        }
++    }
++}

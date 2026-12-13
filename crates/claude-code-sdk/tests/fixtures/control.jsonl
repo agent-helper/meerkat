@@ -1,0 +1,8 @@
+{"type":"control_request","request_id":"rust-1","request":{"subtype":"initialize","hooks":null}}
+{"type":"control_response","response":{"subtype":"success","request_id":"rust-1","response":{}}}
+{"type":"user","message":{"role":"user","content":"你好🙂"},"parent_tool_use_id":null,"session_id":"default"}
+{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Write","tool_use_id":"tool-1","permission_suggestions":null,"blocked_path":null,"input":{"file_path":"sandbox.txt","content":"hello"}}}
+{"type":"control_response","response":{"subtype":"success","request_id":"perm-1","response":{"behavior":"allow","updatedInput":{"file_path":"sandbox.txt","content":"hello"}}}}
+{"type":"control_cancel_request","request_id":"perm-1"}
+{"type":"result","subtype":"success","is_error":false}
+{"type":"system","subtype":"task_notification","task_id":"bg1","status":"completed","future_field":{"keep":true}}

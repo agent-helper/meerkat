@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a bug in Meerkat desktop, Host, iOS, or connectivity-server
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Desktop (macOS)
+        - Desktop (Windows)
+        - Meerkat Host (macOS)
+        - Meerkat Host (Linux)
+        - Meerkat Host (Windows)
+        - iOS Client
+        - Connectivity Server (Relay)
+        - Protocol / Other
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions & Environment
+      description: OS & architecture, Meerkat / Host version, and Agent CLI version (Claude Code / Codex / Antigravity)
+      placeholder: |
+        - OS: macOS 15.x (arm64)
+        - Meerkat Desktop: 0.1.0
+        - Meerkat Host: 0.1.0
+        - Agent CLI: claude 2.x / codex 0.x
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Remove pairing links, credentials, and private session content before pasting logs.

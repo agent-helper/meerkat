@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="600" viewBox="0 0 1120 600" role="img" aria-labelledby="title description">
+  <title id="title">Meerkat Local and Multi-Host Connection Example</title>
+  <desc id="description">On the left are the Desktop App and Mobile App; on the right are the Local Host and three Remote Hosts running macOS, Windows, and Linux. Desktop App connects to the local host and multiple remote hosts simultaneously. Mobile App switches between paired hosts. All three remote hosts can be reached directly via Iroh QUIC/UDP or relayed through connectivity-server over WSS.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 9 10" refX="8" refY="5" markerWidth="9" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M2 1 8 5 2 9" fill="none" stroke="#526673" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="600" rx="18" fill="#fff"/>
+  <rect x="26" y="41" width="1068" height="141" rx="15" fill="none" stroke="#a0aeb8" stroke-dasharray="6 5"/>
+
+  <rect x="790" y="210" width="304" height="282" rx="16" fill="#f5faf7" stroke="#8cb49c"/>
+
+  <g fill="none" stroke="#526673" stroke-width="1.6" stroke-linecap="round" marker-start="url(#arrow)" marker-end="url(#arrow)">
+    <path d="M289 117 C425 69 694 69 832 117"/>
+    <path d="M254 157 C338 243 551 317 786 326"/>
+    <path d="M289 351 H786"/>
+    <g stroke-dasharray="5 6">
+      <path d="M48 128 C10 141 14 281 14 399 C14 519 148 570 512 565"/>
+      <path d="M289 392 C370 452 386 537 512 542"/>
+      <path d="M754 554 C793 554 736 398 786 376"/>
+    </g>
+  </g>
+
+  <g fill="#18252d" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="19">
+    <text x="55" y="29" font-size="22" font-weight="600">Clients</text>
+    <text x="1065" y="29" text-anchor="end" font-size="22" font-weight="600">Execution · Target Hosts</text>
+    <text x="55" y="69" font-size="20" font-weight="600">Desktop · Same Machine</text>
+
+    <rect x="55" y="85" width="227" height="65" rx="14" fill="#dbeeff"/>
+    <g transform="translate(94 94)" fill="none" stroke="#18252d" stroke-width="1.6" stroke-linecap="round">
+      <rect x="2" y="3" width="20" height="14" rx="2"/>
+      <path d="M12 17v4m-4 0h8"/>
+    </g>
+    <text x="128" y="112" font-weight="600">Desktop App</text>
+    <text x="168.5" y="137" text-anchor="middle" font-size="17">Multiple hosts at once</text>
+
+    <rect x="55" y="333" width="227" height="69" rx="14" fill="#dbeeff"/>
+    <g transform="translate(102 344)" fill="none" stroke="#18252d" stroke-width="1.6" stroke-linecap="round">
+      <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+      <path d="M11 18h2"/>
+    </g>
+    <text x="132" y="362" font-weight="600">Mobile App</text>
+    <text x="168.5" y="389" text-anchor="middle" font-size="17">Switches paired hosts</text>
+
+    <g text-anchor="middle" font-size="17">
+      <text x="560" y="72">Local IPC</text>
+      <text x="560" y="117">macOS · UDS / Windows · Named Pipe</text>
+      <text x="580" y="251">Direct QUIC / UDP</text>
+      <text x="535" y="338">② / ③a · Direct QUIC / UDP</text>
+      <text x="365" y="504">WSS</text>
+      <text x="634" y="505">① / ③b · WSS</text>
+    </g>
+
+    <g text-anchor="middle">
+      <rect x="839" y="85" width="226" height="65" rx="14" fill="#dff2e5"/>
+      <text x="952" y="112" font-weight="600">Local Host · Service</text>
+      <text x="952" y="137" font-size="17">Windows / macOS</text>
+
+      <text x="942" y="244" font-weight="600">Remote Hosts</text>
+      <rect x="830" y="265" width="224" height="44" rx="10" fill="#dff2e5"/>
+      <text x="942" y="294">macOS</text>
+      <rect x="830" y="329" width="224" height="44" rx="10" fill="#dff2e5"/>
+      <text x="942" y="358">Windows</text>
+      <rect x="830" y="393" width="224" height="44" rx="10" fill="#dff2e5"/>
+      <text x="942" y="422">Linux</text>
+
+      <rect x="519" y="517" width="228" height="67" rx="14" fill="#fce9d9"/>
+      <text x="633" y="545" font-weight="600">connectivity-server</text>
+      <text x="633" y="569" font-size="17">Home relay · On-demand</text>
+    </g>
+  </g>
+</svg>

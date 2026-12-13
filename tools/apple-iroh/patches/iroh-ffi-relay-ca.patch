@@ -1,0 +1,49 @@
+diff --git a/src/endpoint.rs b/src/endpoint.rs
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -278,6 +278,10 @@
+     /// chosen [`Preset`] configures.
+     #[uniffi(default = None)]
+     pub relay_mode: Option<Arc<RelayMode>>,
++    /// A single explicitly trusted DER root for external TLS. Absent preserves
++    /// the preset trust policy. This does not change peer QUIC authentication.
++    #[uniffi(default = None)]
++    pub relay_ca_der: Option<Vec<u8>>,
+     /// Custom protocols to accept on this endpoint, keyed by ALPN. If provided,
+     /// an internal router is spawned to dispatch incoming connections to the
+     /// supplied handlers.
+@@ -457,6 +461,14 @@
+             builder.dns_resolver(private_dns_resolver(
+                 iroh::dns::DnsResolver::builder().with_system_defaults(),
+             ))
++        } else {
++            builder
++        };
++        let builder = if let Some(der) = options.relay_ca_der {
++            if der.is_empty() || der.len() > 64 * 1024 {
++                return Err(IrohError::invalid_input("invalid relay CA DER size"));
++            }
++            builder.ca_tls_config(iroh_relay::tls::CaTlsConfig::custom_roots([der.into()]))
+         } else {
+             builder
+         };
+@@ -1208,6 +1220,19 @@
+         .unwrap();
+         assert!(!ep.bound_sockets().is_empty());
+         ep.close().await.unwrap();
++    }
++
++    #[tokio::test]
++    async fn rejects_empty_or_malformed_explicit_relay_ca() {
++        for der in [vec![], vec![1, 2, 3]] {
++            let result = Endpoint::bind(EndpointOptions {
++                preset: Some(crate::preset_minimal()),
++                relay_ca_der: Some(der),
++                ..Default::default()
++            })
++            .await;
++            assert!(result.is_err(), "invalid trust root unexpectedly accepted");
++        }
+     }
+ 
+     #[tokio::test]

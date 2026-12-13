@@ -1,0 +1,83 @@
+// Standard service reply carried in the same Frame/HostMessage for IPC and Iroh peer connections.
+syntax = "proto3";
+package meerkat.v1;
+
+import "meerkat/v1/control.proto";
+import "meerkat/v1/conversation.proto";
+import "meerkat/v1/conversation_detail.proto";
+import "meerkat/v1/desktop.proto";
+import "meerkat/v1/host.proto";
+import "meerkat/v1/resource.proto";
+
+// Request accepted, not native completion or cancellation confirmation. No revision for
+// connection-local context. Config/queue/session writes normally return their typed state.
+message DesktopOperationAcknowledged {
+  optional uint64 revision = 1;
+}
+
+message DesktopReply {
+  reserved 42;
+  reserved "relay";
+
+  string id = 1;
+  HostIdentity identity = 2;
+  optional int64 host_now_ms = 3;
+  oneof result {
+    Failure failure = 10;
+    DesktopOperationAcknowledged acknowledged = 11;
+    DesktopSnapshot snapshot = 12;
+    HostSettingsSnapshot settings = 13;
+    SettingsUpdateResult settings_update = 14;
+    DesktopConversation conversation = 15;
+    DesktopToolOutputPage tool_output = 16;
+    DesktopPendingDetailPage pending_detail = 17;
+    DesktopImageData image = 18;
+    DesktopQueuePage queue = 19;
+    DesktopSessionConfiguration session_configuration = 20;
+    DesktopModelOptions models = 21;
+    DesktopWorktreePage worktrees = 22;
+    DesktopSessionWorktree session_worktree = 23;
+    DesktopWorktreeJob worktree_job = 24;
+    DesktopProjectPage projects = 25;
+    DesktopProjectImportJob project_import = 26;
+    DesktopRuntimeSnapshot runtimes = 27;
+    DesktopRuntimeDetectionJob runtime_job = 28;
+    DesktopIntegrationSnapshot integrations = 29;
+    DesktopIntegrationJob integration_job = 30;
+    DesktopSessionOpened session_opened = 31;
+    DesktopSessionMarks marks = 32;
+    DesktopInputRecord input = 33;
+    DesktopFilePreview file_preview = 34;
+    DesktopDeferredForkIntent deferred_fork = 35;
+    DesktopHistoryStatus history = 36;
+    DesktopHistoryRefreshJob history_job = 37;
+    DesktopAttentionPage attention = 38;
+    DesktopSubscriptionReady subscription = 39;
+    DesktopRemoteStatus remote = 40;
+    DesktopDevicePage devices = 41;
+    DesktopPairingSnapshot pairing = 43;
+    AttachmentCapabilities attachment_capabilities = 44;
+    DesktopAttachmentUploadResult attachment_upload = 45;
+    DesktopMaintenanceLease maintenance_lease = 46;
+    DesktopAutoStart auto_start = 47;
+    DesktopAccountUsage account_usage = 48;
+    DesktopResourcePrepared resource_prepared = 49;
+    DesktopWorkspaceReply workspace = 50;
+  }
+}
+
+// Granted to the owner connection that asked; bound to identity.epoch and generation. The
+// token is a secret: replies carry it only to that connection and nothing logs it.
+message DesktopMaintenanceLease {
+  HostIdentity identity = 1;
+  string token = 2;
+  uint64 generation = 3;
+  // Lifetime from the grant; the caller must commit well before it ends.
+  uint32 expires_in_ms = 4;
+}
+
+message DesktopResourcePrepared {
+  PeerResourceGrant grant = 1;
+  SessionAddress session = 2;
+  ImageRef image = 3;
+}

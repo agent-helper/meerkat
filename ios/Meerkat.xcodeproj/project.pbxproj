@@ -1,0 +1,533 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000000000005 /* MeerkatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* MeerkatApp.swift */; };
+		000000000000000000000006 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* ConnectionView.swift */; };
+		000000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* Assets.xcassets */; };
+		00000000000000000000001F /* MeerkatKit in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000001E /* MeerkatKit */; };
+		000000000000000000000021 /* SecureEnclaveSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000020 /* SecureEnclaveSigner.swift */; };
+		000000000000000000000023 /* KeychainCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000022 /* KeychainCredentialStore.swift */; };
+		000000000000000000000025 /* DeviceInfo+Current.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024 /* DeviceInfo+Current.swift */; };
+		000000000000000000000029 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000028 /* PairingView.swift */; };
+		00000000000000000000002B /* ScannerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002A /* ScannerSheet.swift */; };
+		00000000000000000000002D /* ConnectionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002C /* ConnectionStatusView.swift */; };
+		000000000000000000000030 /* InterfaceStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* InterfaceStyle.swift */; };
+		000000000000000000000041 /* ConversationDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000040 /* ConversationDemo.swift */; };
+		000000000000000000000043 /* ConversationComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* ConversationComponents.swift */; };
+		000000000000000000000045 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000044 /* ConversationView.swift */; };
+		000000000000000000000047 /* SessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000046 /* SessionsView.swift */; };
+		000000000000000000000051 /* LiveSessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000050 /* LiveSessionsView.swift */; };
+		000000000000000000000053 /* SessionComposerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000052 /* SessionComposerSheet.swift */; };
+		000000000000000000000055 /* ConversationInputBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000054 /* ConversationInputBar.swift */; };
+		000000000000000000000061 /* ConversationCodeBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* ConversationCodeBlock.swift */; };
+		000000000000000000000063 /* ConversationActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000062 /* ConversationActivityView.swift */; };
+		000000000000000000000065 /* ConversationPhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* ConversationPhotos.swift */; };
+		000000000000000000000067 /* ConversationMarkdownTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000066 /* ConversationMarkdownTable.swift */; };
+		000000000000000000000069 /* ToolActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* ToolActivityViews.swift */; };
+		00000000000000000000006B /* PendingRequestCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* PendingRequestCard.swift */; };
+		00000000000000000000006D /* TranslationLanguages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C /* TranslationLanguages.swift */; };
+		00000000000000000000006F /* ReplyTranslationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006E /* ReplyTranslationSheet.swift */; };
+		000000000000000000000071 /* CameraCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000070 /* CameraCapture.swift */; };
+		000000000000000000000073 /* ComposerAddSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* ComposerAddSheet.swift */; };
+		000000000000000000000075 /* AttentionToastOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* AttentionToastOverlay.swift */; };
+		000000000000000000000077 /* HostSwitcherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* HostSwitcherView.swift */; };
+		BA0000000000000000000011 /* RelayTrustView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000012 /* RelayTrustView.swift */; };
+		C8712C93E7A74EED88F087EB /* GithubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8712C93E7A74EED88F087EA /* GithubViews.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000001 /* MeerkatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeerkatApp.swift; sourceTree = "<group>"; };
+		000000000000000000000002 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		000000000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000004 /* Meerkat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Meerkat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000020 /* SecureEnclaveSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureEnclaveSigner.swift; sourceTree = "<group>"; };
+		000000000000000000000022 /* KeychainCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainCredentialStore.swift; sourceTree = "<group>"; };
+		000000000000000000000024 /* DeviceInfo+Current.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DeviceInfo+Current.swift"; sourceTree = "<group>"; };
+		000000000000000000000026 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000028 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		00000000000000000000002A /* ScannerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannerSheet.swift; sourceTree = "<group>"; };
+		00000000000000000000002C /* ConnectionStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStatusView.swift; sourceTree = "<group>"; };
+		000000000000000000000031 /* InterfaceStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceStyle.swift; sourceTree = "<group>"; };
+		000000000000000000000040 /* ConversationDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationDemo.swift; sourceTree = "<group>"; };
+		000000000000000000000042 /* ConversationComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationComponents.swift; sourceTree = "<group>"; };
+		000000000000000000000044 /* ConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
+		000000000000000000000046 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
+		000000000000000000000050 /* LiveSessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSessionsView.swift; sourceTree = "<group>"; };
+		000000000000000000000052 /* SessionComposerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionComposerSheet.swift; sourceTree = "<group>"; };
+		000000000000000000000054 /* ConversationInputBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationInputBar.swift; sourceTree = "<group>"; };
+		000000000000000000000060 /* ConversationCodeBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationCodeBlock.swift; sourceTree = "<group>"; };
+		000000000000000000000062 /* ConversationActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationActivityView.swift; sourceTree = "<group>"; };
+		000000000000000000000064 /* ConversationPhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPhotos.swift; sourceTree = "<group>"; };
+		000000000000000000000066 /* ConversationMarkdownTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationMarkdownTable.swift; sourceTree = "<group>"; };
+		000000000000000000000068 /* ToolActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolActivityViews.swift; sourceTree = "<group>"; };
+		00000000000000000000006A /* PendingRequestCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingRequestCard.swift; sourceTree = "<group>"; };
+		00000000000000000000006C /* TranslationLanguages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationLanguages.swift; sourceTree = "<group>"; };
+		00000000000000000000006E /* ReplyTranslationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyTranslationSheet.swift; sourceTree = "<group>"; };
+		000000000000000000000070 /* CameraCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCapture.swift; sourceTree = "<group>"; };
+		000000000000000000000072 /* ComposerAddSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerAddSheet.swift; sourceTree = "<group>"; };
+		000000000000000000000074 /* AttentionToastOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttentionToastOverlay.swift; sourceTree = "<group>"; };
+		000000000000000000000076 /* HostSwitcherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostSwitcherView.swift; sourceTree = "<group>"; };
+		000000000000000000000081 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		000000000000000000000082 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		BA0000000000000000000012 /* RelayTrustView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayTrustView.swift; sourceTree = "<group>"; };
+		C8712C93E7A74EED88F087EA /* GithubViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GithubViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000011 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00000000000000000000001F /* MeerkatKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000008 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000001 /* MeerkatApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		000000000000000000000009 /* Connection */ = {
+			isa = PBXGroup;
+			children = (
+				00000000000000000000002C /* ConnectionStatusView.swift */,
+				000000000000000000000002 /* ConnectionView.swift */,
+				000000000000000000000076 /* HostSwitcherView.swift */,
+			);
+			path = Connection;
+			sourceTree = "<group>";
+		};
+		00000000000000000000000A /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000009 /* Connection */,
+				00000000000000000000002E /* Pairing */,
+				000000000000000000000048 /* Conversation */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		00000000000000000000000B /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000003 /* Assets.xcassets */,
+				000000000000000000000026 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		00000000000000000000000C /* Meerkat */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000008 /* App */,
+				00000000000000000000000A /* Features */,
+				00000000000000000000000B /* Resources */,
+				000000000000000000000027 /* Security */,
+				00000000000000000000001C /* Support */,
+			);
+			path = Meerkat;
+			sourceTree = "<group>";
+		};
+		00000000000000000000000D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000004 /* Meerkat.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		00000000000000000000000E = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000080 /* Config */,
+				00000000000000000000000C /* Meerkat */,
+				00000000000000000000000D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000080 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000081 /* Signing.xcconfig */,
+				000000000000000000000082 /* Local.xcconfig.example */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		00000000000000000000001C /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000024 /* DeviceInfo+Current.swift */,
+				000000000000000000000031 /* InterfaceStyle.swift */,
+				00000000000000000000006C /* TranslationLanguages.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		000000000000000000000027 /* Security */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000022 /* KeychainCredentialStore.swift */,
+				000000000000000000000020 /* SecureEnclaveSigner.swift */,
+			);
+			path = Security;
+			sourceTree = "<group>";
+		};
+		00000000000000000000002E /* Pairing */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000028 /* PairingView.swift */,
+				00000000000000000000002A /* ScannerSheet.swift */,
+				BA0000000000000000000012 /* RelayTrustView.swift */,
+			);
+			path = Pairing;
+			sourceTree = "<group>";
+		};
+		000000000000000000000048 /* Conversation */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000062 /* ConversationActivityView.swift */,
+				000000000000000000000060 /* ConversationCodeBlock.swift */,
+				000000000000000000000066 /* ConversationMarkdownTable.swift */,
+				000000000000000000000068 /* ToolActivityViews.swift */,
+				000000000000000000000040 /* ConversationDemo.swift */,
+				000000000000000000000042 /* ConversationComponents.swift */,
+				000000000000000000000044 /* ConversationView.swift */,
+				000000000000000000000046 /* SessionsView.swift */,
+				000000000000000000000050 /* LiveSessionsView.swift */,
+				C8712C93E7A74EED88F087EA /* GithubViews.swift */,
+				000000000000000000000074 /* AttentionToastOverlay.swift */,
+				000000000000000000000052 /* SessionComposerSheet.swift */,
+				000000000000000000000054 /* ConversationInputBar.swift */,
+				00000000000000000000006A /* PendingRequestCard.swift */,
+				00000000000000000000006E /* ReplyTranslationSheet.swift */,
+				000000000000000000000064 /* ConversationPhotos.swift */,
+				000000000000000000000070 /* CameraCapture.swift */,
+				000000000000000000000072 /* ComposerAddSheet.swift */,
+			);
+			path = Conversation;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000018 /* Meerkat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000017 /* Build configuration list for PBXNativeTarget "Meerkat" */;
+			buildPhases = (
+				00000000000000000000000F /* Sources */,
+				000000000000000000000011 /* Frameworks */,
+				000000000000000000000010 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Meerkat;
+			packageProductDependencies = (
+				00000000000000000000001E /* MeerkatKit */,
+			);
+			productName = Meerkat;
+			productReference = 000000000000000000000004 /* Meerkat.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000019 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					000000000000000000000018 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000000000016 /* Build configuration list for PBXProject "Meerkat" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = 00000000000000000000000E;
+			packageReferences = (
+				00000000000000000000001D /* XCLocalSwiftPackageReference "MeerkatKit" */,
+			);
+			productRefGroup = 00000000000000000000000D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000018 /* Meerkat */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000010 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000007 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000000F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000063 /* ConversationActivityView.swift in Sources */,
+				000000000000000000000061 /* ConversationCodeBlock.swift in Sources */,
+				000000000000000000000067 /* ConversationMarkdownTable.swift in Sources */,
+				000000000000000000000069 /* ToolActivityViews.swift in Sources */,
+				000000000000000000000005 /* MeerkatApp.swift in Sources */,
+				000000000000000000000006 /* ConnectionView.swift in Sources */,
+				000000000000000000000021 /* SecureEnclaveSigner.swift in Sources */,
+				000000000000000000000023 /* KeychainCredentialStore.swift in Sources */,
+				000000000000000000000025 /* DeviceInfo+Current.swift in Sources */,
+				000000000000000000000030 /* InterfaceStyle.swift in Sources */,
+				00000000000000000000006D /* TranslationLanguages.swift in Sources */,
+				000000000000000000000047 /* SessionsView.swift in Sources */,
+				000000000000000000000051 /* LiveSessionsView.swift in Sources */,
+				C8712C93E7A74EED88F087EB /* GithubViews.swift in Sources */,
+				000000000000000000000075 /* AttentionToastOverlay.swift in Sources */,
+				000000000000000000000053 /* SessionComposerSheet.swift in Sources */,
+				000000000000000000000055 /* ConversationInputBar.swift in Sources */,
+				00000000000000000000006B /* PendingRequestCard.swift in Sources */,
+				00000000000000000000006F /* ReplyTranslationSheet.swift in Sources */,
+				000000000000000000000065 /* ConversationPhotos.swift in Sources */,
+				000000000000000000000071 /* CameraCapture.swift in Sources */,
+				000000000000000000000073 /* ComposerAddSheet.swift in Sources */,
+				000000000000000000000045 /* ConversationView.swift in Sources */,
+				000000000000000000000043 /* ConversationComponents.swift in Sources */,
+				000000000000000000000041 /* ConversationDemo.swift in Sources */,
+				000000000000000000000029 /* PairingView.swift in Sources */,
+				00000000000000000000002B /* ScannerSheet.swift in Sources */,
+				BA0000000000000000000011 /* RelayTrustView.swift in Sources */,
+				00000000000000000000002D /* ConnectionStatusView.swift in Sources */,
+				000000000000000000000077 /* HostSwitcherView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000081 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Meerkat/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Meerkat;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于扫描主机上 Meerkat 显示的配对二维码，以及拍照发给 Agent。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "用于连接同一网络中运行 Meerkat 的主机。";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于在「+」里显示最近的照片，选好后发给 Agent。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		000000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000081 /* Signing.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Meerkat/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Meerkat;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于扫描主机上 Meerkat 显示的配对二维码，以及拍照发给 Agent。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "用于连接同一网络中运行 Meerkat 的主机。";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于在「+」里显示最近的照片，选好后发给 Agent。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000016 /* Build configuration list for PBXProject "Meerkat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000012 /* Debug */,
+				000000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000017 /* Build configuration list for PBXNativeTarget "Meerkat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000014 /* Debug */,
+				000000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		00000000000000000000001D /* XCLocalSwiftPackageReference "MeerkatKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = MeerkatKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		00000000000000000000001E /* MeerkatKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MeerkatKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 000000000000000000000019 /* Project object */;
+}

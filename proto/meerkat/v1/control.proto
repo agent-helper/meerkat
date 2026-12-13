@@ -1,0 +1,712 @@
+// 会话控制：创建、发送、排队、审批等，语义见 docs/architecture/ios-session-control.md。
+// 拒绝请求本身（epoch 过期、id 无效或冲突等）用 Reply.error 带稳定错误码，例如 host_restarted、
+// id_conflict；修改类请求已读懂、但这次没有执行，回复 ControlReply.failure，code 为原因。
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/catalog.proto";
+import "meerkat/v1/common.proto";
+import "meerkat/v1/conversation.proto";
+
+message ControlRequest {
+  oneof kind {
+    Options options = 1;
+    AttachmentRequest attachment = 2;
+    Conversation conversation = 3;
+    MessageRequest message = 4;
+    PendingDetail pending_detail = 5;
+    AccountUsageRequest account_usage = 6;
+    // 修改类请求，回复为 Receipt 或 Failure。
+    Create create = 10;
+    Resume resume = 11;
+    Fork fork = 12;
+    Send send = 13;
+    Enqueue enqueue = 14;
+    CancelQueued cancel_queued = 15;
+    ResumeQueue resume_queue = 16;
+    Steer steer = 17;
+    EditQueued edit_queued = 18;
+    Interrupt interrupt = 19;
+    Respond respond = 20;
+    SetPermission set_permission = 21;
+    SetModel set_model = 22;
+    SetEffort set_effort = 23;
+  }
+}
+
+message ControlReply {
+  oneof kind {
+    OptionsResult options = 1;
+    AttachmentResult attachment = 2;
+    Snapshot conversation = 3;
+    MessageResult message = 4;
+    PendingDetailResult pending_detail = 5;
+    AccountUsageResult account_usage = 6;
+    Failure failure = 9;
+    Receipt receipt = 10;
+  }
+}
+
+// 一次失败：稳定错误码，以及 Agent 或 Codex 自己的说明（有时才带，没有时为空）。
+// 客户端按 code 显示；不认识 code 时显示 message，没有 message 时显示 code。
+message Failure {
+  string code = 1;
+  // 修改类请求的失败（ControlReply.failure）目前总为空，客户端按 code 显示对应的文字。
+  string message = 2;
+}
+
+// 各 Agent 在 Host 上当前登录账号的套餐用量，回复为 AccountUsageResult。由 Agent 自己用它的
+// 登录去取（Claude Code 的 get_usage、Codex app-server 的 account/rateLimits/read），Host 与
+// 手机都不接触凭据。Host 每个 Agent 共享一份结果（desktop 读的也是它）：没读过、上次读取已超过
+// 5 分钟，或 refresh 为真且没有读取在进行时，才启动一次读取；不要求 epoch。
+message AccountUsageRequest {
+  bool refresh = 1;
+}
+
+message AccountUsageResult {
+  // 每个 Agent 一项。
+  repeated AgentAccountUsage agents = 1;
+  // 有 Agent 正在读取时，建议多久后再请求一次以取得结果；没有时为 0。
+  uint32 poll_after_ms = 2;
+}
+
+// READY 带 usage；FAILED 带 error，并保留上次读到的 usage（若有）；LOADING 读取期间也保留
+// 上次的 usage。
+message AgentAccountUsage {
+  Provider provider = 1;
+  AccountUsageState state = 2;
+  AccountUsage usage = 3;
+  Failure error = 4;
+}
+
+enum AccountUsageState {
+  // 尚未读取。
+  ACCOUNT_USAGE_STATE_UNSPECIFIED = 0;
+  ACCOUNT_USAGE_STATE_LOADING = 1;
+  ACCOUNT_USAGE_STATE_READY = 2;
+  ACCOUNT_USAGE_STATE_FAILED = 3;
+}
+
+enum UsageWindowKind {
+  // 其他长度，见 duration_minutes。
+  USAGE_WINDOW_KIND_UNSPECIFIED = 0;
+  USAGE_WINDOW_KIND_FIVE_HOUR = 1;
+  USAGE_WINDOW_KIND_WEEKLY = 2;
+}
+
+// 套餐的一个额度窗口：已用比例与重置时间。
+message UsageWindow {
+  UsageWindowKind kind = 1;
+  // 窗口只限某个模型或某项额度时的名称（Agent 给的，如 "Opus"、"Fable"），至多 128 bytes；
+  // 整个套餐的窗口为空。
+  string scope = 2;
+  // 0–100。
+  double used_percent = 3;
+  // Unix 秒；Agent 没说时缺省。
+  optional int64 resets_at = 4;
+  // 窗口长度（分钟），如 300、10080；未知为 0。
+  uint32 duration_minutes = 5;
+}
+
+message AccountUsage {
+  // Agent 给的套餐名（"pro"、"max"、"plus"），至多 64 bytes；没说时为空。
+  string plan = 1;
+  // false：当前登录方式没有套餐额度（API key、Bedrock、Vertex 等），windows 为空。
+  bool plan_limits = 2;
+  // 至多 16 个，按 Agent 给的顺序。
+  repeated UsageWindow windows = 3;
+  // Host 读到它的时间，Unix 毫秒。
+  int64 read_at_ms = 4;
+}
+
+// 协议版本、能力、可用项目与 Agent，以及 epoch。回复为 OptionsResult。
+message Options {}
+
+message OptionsResult {
+  uint32 control_version = 1;
+  uint32 approval_detail_version = 2;
+  // 有它时 conversation 快照带 permission，可用 set_permission 与 create.permission。
+  uint32 permission_version = 3;
+  // 不带时 Host 不收图片。
+  AttachmentCapabilities attachments = 4;
+  // 前台查看运行中的会话时建议的查询间隔。
+  uint32 poll_after_ms = 5;
+  // Host 本次运行的标识；修改类请求原样带上，Host 重启后旧值得到 host_restarted。
+  string epoch = 6;
+  // 可以 create 的项目，最多 100 个。
+  repeated ComposerProject projects = 7;
+  repeated Agent agents = 8;
+}
+
+message ComposerProject {
+  string id = 1;
+  string name = 2;
+  // 项目在 git 仓库里，可以在新 worktree 中创建会话。
+  bool git = 3;
+}
+
+message Agent {
+  Provider provider = 1;
+  string name = 2;
+  // 这个 Agent 可选的模型，按显示顺序；Host 还没读到时不带（并开始读），稍后再请求 options。
+  ModelOptions models = 3;
+}
+
+message ModelOptions {
+  // 最多 64 个。
+  repeated ModelOption items = 1;
+}
+
+// Agent 自己列出的一个模型：Claude 的 initialize models，Codex 的 model/list。
+message ModelOption {
+  string id = 1;
+  // Agent 给的显示名（英文），至多 128 bytes。
+  string name = 2;
+  // 一行说明（英文），至多 256 bytes。
+  string description = 3;
+  // 这个模型可选的推理强度，按 Agent 的顺序，至多 16 档；不支持强度时为空。
+  repeated string efforts = 4;
+  // 不选模型时 Agent 用的那个。
+  bool default = 5;
+}
+
+// options 中的 attachments：Host 收什么样的图片。
+message AttachmentCapabilities {
+  uint32 version = 1;
+  repeated string media_types = 2;
+  uint64 max_image_bytes = 3;
+  // 一次 send / enqueue 所有图片的总字节上限。
+  uint64 max_message_bytes = 4;
+  uint32 max_count = 5;
+  // 每段上传的字节上限。
+  uint64 chunk_bytes = 6;
+  uint64 expires_after_seconds = 7;
+  uint32 max_dimension = 8;
+  uint64 max_pixels = 9;
+}
+
+// 图片暂存操作，只有上传它的设备能引用、删除。回复为 AttachmentResult。
+message AttachmentRequest {
+  // OptionsResult.epoch。
+  string epoch = 1;
+  oneof kind {
+    Put put = 2;
+    Delete delete = 3;
+  }
+
+  // 按顺序上传一段。upload_id 是设备内的上传幂等键；重复相同的段是安全的。
+  message Put {
+    string upload_id = 1;
+    // image/jpeg 或 image/png。
+    string media_type = 2;
+    // 整张图的字节数。
+    uint64 bytes = 3;
+    // 整张图的 SHA-256，64 位小写十六进制。
+    string sha256 = 4;
+    uint64 offset = 5;
+    // 这一段的原始字节，至多 AttachmentCapabilities.chunk_bytes。
+    bytes chunk = 6;
+  }
+
+  message Delete {
+    string attachment_id = 1;
+  }
+}
+
+message AttachmentResult {
+  oneof kind {
+    Put put = 1;
+    Delete delete = 2;
+  }
+
+  message Put {
+    string attachment_id = 1;
+    // 已收到的字节数，下一段从这里开始。
+    uint64 next_offset = 2;
+    // 整张图已收齐并校验通过；此时带 attachment。
+    bool complete = 3;
+    Photo attachment = 4;
+  }
+
+  message Delete {}
+}
+
+// 校验通过的图片的元数据，不含图片数据。
+message Photo {
+  string id = 1;
+  string media_type = 2;
+  uint64 bytes = 3;
+  string sha256 = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+}
+
+// 读一个会话的有界实时快照，不启动模型。回复为 Snapshot。
+message Conversation {
+  Provider provider = 1;
+  string session_id = 2;
+  // 客户端持有的 messages；回复只带其后变化的。
+  Since since = 3;
+}
+
+// 会话的有界实时快照。Host 管理的会话带全部字段；未关联的历史会话 messages 为空、
+// messages_source 为 CATALOG_DETAIL，正文用 catalog detail 读。
+message Snapshot {
+  string epoch = 1;
+  // Host 的目录修订号，用来避免重复绘制。
+  uint64 revision = 2;
+  Session session = 3;
+  // 最近至多 100 条，正文不裁剪；最新一条单独就超出大小上限时为空、truncated 为 true。
+  // 带 since 读时只有 messages_from 起的；第一项可能是 Append。
+  repeated Item messages = 4;
+  // Host 管理的会话：消息窗口第一条的绝对 index。
+  optional uint64 messages_start = 5;
+  // messages 第一项的绝对 index。等于 messages_start 时 messages 是整个窗口；否则客户端保留
+  // 自己 index 在 [messages_start, messages_from) 的消息，接上 messages，窗口外的丢弃。
+  optional uint64 messages_from = 6;
+  Subagents subagents = 7;
+  MessagesSource messages_source = 8;
+  // messages 之前还有更早的消息。
+  bool truncated = 9;
+  bool running = 10;
+  optional string notice = 11;
+  // 这个会话上次为何失败；没有时不带。
+  Failure execution_error = 12;
+  Capabilities capabilities = 13;
+  States states = 14;
+  // 只读会话不带 permission、model、effort。
+  Permission permission = 15;
+  Model model = 16;
+  Effort effort = 17;
+  // 会话在（或等着）哪个 worktree；不在 worktree 里时不带。
+  Worktree worktree = 18;
+  // 至多 16 条：先是所有待发消息（含桌面的），按发出顺序，状态都是 QUEUED；
+  // 再是手机输入中已离开队列的记录，新的在前。
+  repeated QueueItem queue = 19;
+  // queue 被裁到 16 条。
+  bool queue_truncated = 20;
+  // 队列暂停，等用户 resume_queue；引导（steer）不受暂停影响。
+  bool queue_paused = 21;
+  // 暂停的原因；未暂停时不带。code 为 stopped（用户停止了一轮），或 Agent 失败的稳定原因码。
+  Failure queue_pause = 22;
+  // 至多 4 条待处理的审批或问题。
+  repeated Pending pending = 23;
+  // 最近 8 条审批的结果。
+  repeated ApprovalResult approval_results = 24;
+  // Agent 在等审批或输入，但 Host 取不到具体请求，例如 provider_pending_unavailable。
+  optional string pending_unavailable_reason = 25;
+  // Agent 的任务列表，与 catalog detail 的 plan 相同；不显示时不带。
+  optional Plan plan = 26;
+
+  message Session {
+    Provider provider = 1;
+    string session_id = 2;
+    string title = 3;
+    string cwd = 4;
+    // OWNED 或 HISTORY。
+    SessionKind kind = 5;
+    // RUNNING、NEEDS_INPUT、DONE 或 READ_ONLY。
+    SessionStatus status = 6;
+    // 最后更新的 unix 毫秒（Host 时钟），与会话列表这一行的 updated_ms 同一来源。
+    int64 updated_ms = 7;
+  }
+}
+
+enum MessagesSource {
+  MESSAGES_SOURCE_UNSPECIFIED = 0;
+  // 消息在 Snapshot.messages 里。
+  MESSAGES_SOURCE_SNAPSHOT = 1;
+  // Host 未关联的历史会话：messages 为空，正文用 catalog detail 读。
+  MESSAGES_SOURCE_CATALOG_DETAIL = 2;
+}
+
+// 手机输入的状态：queued → accepted → sent → completed / interrupted / failed；
+// 未发出就取消为 cancelled。
+enum InputStatus {
+  INPUT_STATUS_UNSPECIFIED = 0;
+  INPUT_STATUS_QUEUED = 1;
+  INPUT_STATUS_ACCEPTED = 2;
+  INPUT_STATUS_SENT = 3;
+  INPUT_STATUS_COMPLETED = 4;
+  INPUT_STATUS_INTERRUPTED = 5;
+  INPUT_STATUS_FAILED = 6;
+  INPUT_STATUS_CANCELLED = 7;
+}
+
+message QueueItem {
+  string id = 1;
+  // 待发条目裁剪到 4096 bytes，回执记录裁剪到 256 bytes。
+  string text = 2;
+  // text 被裁剪；手机对这样的条目不提供编辑。
+  bool text_truncated = 3;
+  uint32 image_count = 4;
+  InputStatus status = 5;
+  // 待发条目上次被拒的原因，或 status 为 FAILED 时的原因；否则不带。
+  Failure error = 6;
+}
+
+enum PendingKind {
+  PENDING_KIND_UNSPECIFIED = 0;
+  PENDING_KIND_APPROVAL = 1;
+  PENDING_KIND_QUESTION = 2;
+}
+
+// APPROVE / REJECT 适用于所有审批。计划（Pending.plan）另有 START_AUTO、START_ACCEPT_EDITS、
+// START：批准并改用自动模式、自动接受编辑、逐项审批；APPROVE 是批准并回到规划前的模式。
+// ANSWER 只用于问题：带上 Respond.answers 回答 Pending.questions。
+enum Operation {
+  OPERATION_UNSPECIFIED = 0;
+  OPERATION_APPROVE = 1;
+  OPERATION_REJECT = 2;
+  OPERATION_START_AUTO = 3;
+  OPERATION_START_ACCEPT_EDITS = 4;
+  OPERATION_START = 5;
+  OPERATION_ANSWER = 6;
+}
+
+message Pending {
+  // opaque，不要解析或用下标代替。
+  string id = 1;
+  PendingKind kind = 2;
+  // Claude 请求按计划执行（ExitPlanMode）：仍是审批，计划正文在 detail.input.plan
+  // （过长时用 pending_detail 读）。不认识的客户端按普通审批处理。
+  bool plan = 3;
+  // 审批的显示文本，裁剪到约 1024 bytes。
+  string content = 4;
+  // content 被裁剪；批准（含 start_*）前须用 pending_detail 读完全文。
+  bool truncated = 5;
+  // Agent 的结构化审批（tool、input 等），JSON 对象的文本。超过 1500 bytes 时去掉 request；
+  // 仍超过时只留 tool 与 input 的 command/路径类首个字段、cwd、reason、description，各自裁剪，
+  // 被裁的以 … 结尾。完整 detail 用 pending_detail 读。没有时不带。
+  optional string detail = 6;
+  // 按顺序显示；问题为 [ANSWER]。
+  repeated Operation operations = 7;
+  // 不能在手机上处理的原因，稳定原因码；能处理时不带。
+  optional string reason = 8;
+  // 问题（kind 为 QUESTION）所问的问题，按 Agent 的顺序；审批为空。
+  repeated PendingQuestion questions = 9;
+}
+
+enum ApprovalStatus {
+  APPROVAL_STATUS_UNSPECIFIED = 0;
+  APPROVAL_STATUS_RESOLVED = 1;
+  APPROVAL_STATUS_FAILED = 2;
+}
+
+message ApprovalResult {
+  string pending_id = 1;
+  ApprovalStatus status = 2;
+  optional string error = 3;
+}
+
+// Claude：DEFAULT（手动）、ACCEPT_EDITS、PLAN、AUTO；Codex：ASK（请求批准）、
+// AUTO_REVIEW（替我批准）、FULL_ACCESS（完全访问）、CONFIG（自定义 config.toml）。
+enum PermissionId {
+  PERMISSION_ID_UNSPECIFIED = 0;
+  PERMISSION_ID_DEFAULT = 1;
+  PERMISSION_ID_ACCEPT_EDITS = 2;
+  PERMISSION_ID_PLAN = 3;
+  PERMISSION_ID_AUTO = 4;
+  PERMISSION_ID_ASK = 5;
+  PERMISSION_ID_AUTO_REVIEW = 6;
+  PERMISSION_ID_FULL_ACCESS = 7;
+  PERMISSION_ID_CONFIG = 8;
+}
+
+// 现在选择何时生效：NOW（Claude，或尚未启动的会话随启动），NEXT_TURN（已启动的 Codex，随下一条消息）。
+enum Applies {
+  APPLIES_UNSPECIFIED = 0;
+  APPLIES_NOW = 1;
+  APPLIES_NEXT_TURN = 2;
+}
+
+// 会话的审批方式（permission_version 1）。
+message Permission {
+  // 正在使用的选项；未知或没有对应选项（如 Claude 的 dontAsk）时为 UNSPECIFIED。
+  // 尚未启动的 Codex 会话为 CONFIG。
+  PermissionId current = 1;
+  // 已选、尚未生效的选项：发送第一条消息前、Claude 切换途中、Codex 下一轮之前。没有时为 UNSPECIFIED。
+  PermissionId pending = 2;
+  Applies applies = 3;
+  // 按显示顺序。
+  repeated Option options = 4;
+  // 最近一次选择为何没有生效：policy_disallowed、config_unknown、permission_refused（message 为
+  // Agent 给的原因，英文）；再选一次时清除。
+  Failure error = 5;
+  // current 为 UNSPECIFIED 时，Agent 报告的原生模式名（如 Claude 的 dontAsk、bypassPermissions），
+  // 原样显示；没有时不带。
+  optional string native_mode = 6;
+
+  message Option {
+    PermissionId id = 1;
+    bool available = 2;
+    // 不可选时的原因码：policy_disallowed、config_unknown。
+    optional string reason = 3;
+    // 为 true 时客户端先请用户确认（完全访问）。
+    bool risk = 4;
+  }
+}
+
+// 会话使用的模型；可选的模型见 OptionsResult.agents[].models。
+message Model {
+  // 正在使用的选项 id；未知或没有对应选项时不带。
+  optional string current = 1;
+  // 要显示的名称：current 的 name，没有对应选项时为 Agent 报告的模型 id，未知时不带。
+  optional string name = 2;
+  // 已选、尚未生效的选项 id。
+  optional string pending = 3;
+  Applies applies = 4;
+  // 最近一次选择为何没有生效（model_refused，message 为 Agent 给的原因）；再选一次时清除。
+  Failure error = 5;
+}
+
+// 会话的推理强度。档名为 Agent 自己的（low、medium、high、xhigh、max、ultra…）。
+message Effort {
+  // Agent 报告的当前档；未知、或模型不支持强度时不带。
+  optional string current = 1;
+  // 已选、尚未生效的档。
+  optional string pending = 2;
+  Applies applies = 3;
+  // 可选的档，按 Agent 的顺序；为空时不显示强度。
+  repeated string options = 4;
+  // 最近一次选择为何没有生效（effort_refused）；再选一次时清除。
+  Failure error = 5;
+}
+
+enum WorktreeState {
+  WORKTREE_STATE_UNSPECIFIED = 0;
+  // 第一条消息等着它建好，回执保持 accepted，期间发送返回 session_busy。
+  WORKTREE_STATE_CREATING = 1;
+  WORKTREE_STATE_READY = 2;
+  WORKTREE_STATE_FAILED = 3;
+}
+
+// 创建失败是快照里的 error（worktree_failed，message 为 git 的原话），不是拒绝码。
+message Worktree {
+  WorktreeState state = 1;
+  // READY 时的分支（meerkat/<id>）。
+  optional string branch = 2;
+  // READY 时 worktree 的目录。
+  optional string path = 3;
+  Failure error = 4;
+}
+
+// 按 message_id 查一条手机输入的状态，包括已滑出快照的。回复为 MessageResult。
+message MessageRequest {
+  Provider provider = 1;
+  string session_id = 2;
+  string message_id = 3;
+}
+
+message MessageResult {
+  string epoch = 1;
+  uint64 revision = 2;
+  Input message = 3;
+
+  message Input {
+    string id = 1;
+    repeated Photo attachments = 2;
+    InputStatus status = 3;
+    // status 为 FAILED 时的原因；否则不带。
+    Failure error = 4;
+  }
+}
+
+// 分页读取审批全文（approval_detail_version 1）。第一页 offset 0 不带 review_token；
+// 之后带回同一 token 与上一页的 next_offset。回复为 PendingDetailResult。
+message PendingDetail {
+  string epoch = 1;
+  Provider provider = 2;
+  string session_id = 3;
+  string pending_id = 4;
+  uint64 offset = 5;
+  optional string review_token = 6;
+}
+
+// 全文是 JSON 文本 {"content":…,"detail":…}，按顺序拼接各页 chunk 后再解析；
+// offset 都是该文本的 UTF-8 byte offset。
+message PendingDetailResult {
+  string epoch = 1;
+  string pending_id = 2;
+  string review_token = 3;
+  uint64 offset = 4;
+  uint64 next_offset = 5;
+  uint64 total_bytes = 6;
+  string chunk = 7;
+  bool complete = 8;
+  // complete 为 true 时才有内容，此前为空。
+  repeated Operation operations = 9;
+}
+
+// 修改类请求的共同字段：
+// - id：设备内的幂等键（1–128 bytes）。同一设备重发同一 id 且内容相同，得到第一次的 Receipt；
+//   内容不同得到 Reply.error id_conflict。只有被执行的请求会记住，Failure 不占用 id。
+// - epoch：OptionsResult.epoch；Host 重启后旧值得到 host_restarted。
+
+// 在项目里新建会话并发出第一条消息。
+message Create {
+  string id = 1;
+  string epoch = 2;
+  // OptionsResult.projects[].id。
+  string project = 3;
+  Provider provider = 4;
+  string text = 5;
+  // 开始时的审批方式，provider 的一个 Permission.Option.id；不带时按 Agent 自己的设置。
+  optional PermissionId permission = 6;
+  // 开始时的模型，OptionsResult.agents[].models 的 id；不带时按 Agent 自己的设置。
+  optional string model = 7;
+  // 开始时的推理强度，所选模型（没有选时为 Agent 的默认模型）可用的一档；不带时按 Agent 自己的设置。
+  optional string effort = 8;
+  // 第一条消息带的图片（AttachmentResult.Put.attachment_id），同 Send。
+  repeated string attachments = 9;
+  // 在项目的新 git worktree 里运行；项目须在 git 仓库里（OptionsResult.projects[].git）。
+  bool worktree = 10;
+}
+
+// 加入一个 Host 还没管理的历史会话，不运行任何东西。
+message Resume {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+}
+
+// 从 session_id 分出一个新会话，由 text 开始：保留到 fork_id 那条回复为止，不带时保留全部。
+message Fork {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  optional string fork_id = 5;
+  string text = 6;
+}
+
+// 发出一条消息；会话尚未加入时先加入。
+message Send {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string text = 5;
+  // 已上传的图片（AttachmentResult.Put.attachment_id），只能是本设备上传的。
+  repeated string attachments = 6;
+}
+
+// 把一条消息排进会话的队列（与桌面共用），轮到时发出。
+message Enqueue {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string text = 5;
+  repeated string attachments = 6;
+}
+
+// 取消一条待发消息（包括桌面排的）。
+message CancelQueued {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  // QueueItem.id。
+  string queue_id = 5;
+}
+
+// 恢复暂停的队列。
+message ResumeQueue {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+}
+
+// 把一条待发消息立刻交给 Agent：并入正在运行的一轮，否则作为下一轮。
+message Steer {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string queue_id = 5;
+}
+
+// 改一条待发消息的文字；它的图片不变。
+message EditQueued {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string queue_id = 5;
+  string text = 6;
+}
+
+// 停止正在运行的一轮；队列随之暂停。
+message Interrupt {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+}
+
+// 处理一条审批或回答一个问题：operation 须是 Pending.operations 中的一项。
+message Respond {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string pending_id = 5;
+  Operation operation = 6;
+  // 读完全文（pending_detail）时的 token；批准被裁剪的审批时必须带。
+  optional string review_token = 7;
+  // 对计划 REJECT 时：要改什么，Agent 据此重新规划，至多 16384 bytes。
+  optional string feedback = 8;
+  // 只与 ANSWER 同用：Pending.questions 中每题一条，按 index 对应。
+  repeated QuestionAnswer answers = 9;
+}
+
+// 会话今后的审批方式，Permission.options 里的一个 id。
+message SetPermission {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  PermissionId option = 5;
+}
+
+// 会话今后的模型，OptionsResult.agents[].models 的 id。
+message SetModel {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string option = 5;
+}
+
+// 会话今后的推理强度，Effort.options 中的一档。
+message SetEffort {
+  string id = 1;
+  string epoch = 2;
+  Provider provider = 3;
+  string session_id = 4;
+  string option = 5;
+}
+
+enum ReceiptResult {
+  RECEIPT_RESULT_UNSPECIFIED = 0;
+  // 已执行。
+  RECEIPT_RESULT_ACCEPTED = 1;
+  // 消息在会话的队列里等着。
+  RECEIPT_RESULT_QUEUED = 2;
+}
+
+// 修改类请求被执行：执行后会话的快照。
+message Receipt {
+  // 被修改的会话（create、fork 为新会话）的快照，revision 为下面的 revision。
+  Snapshot snapshot = 1;
+  ReceiptResult result = 2;
+  uint64 revision = 3;
+  // create、fork、send、enqueue：这条手机输入的 id，用 MessageRequest 查它的状态。
+  optional string message_id = 4;
+  // enqueue：它在队列里的 id（QueueItem.id），同 message_id。
+  optional string queue_id = 5;
+}

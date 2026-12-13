@@ -1,0 +1,115 @@
+[package]
+name = "meerkat"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Native Rust desktop client for managing coding agents across local and remote hosts over P2P"
+publish = false
+default-run = "meerkat"
+
+[features]
+diagnostics = ["gpui-kit/test-support"]
+
+[dependencies]
+meerkat-presentation = { path = "../crates/meerkat-presentation" }
+# Installing, starting and setting start at login of this machine's Host service (`host_setup`),
+# as the Host CLI does; the desktop runs no Host itself.
+meerkat-service-manager = { path = "../crates/meerkat-service-manager" }
+# Hosts through the standard protocol (`hosts`, `host_setup`), over local IPC to this machine's
+# Host service.
+meerkat-client = { path = "../crates/meerkat-client" }
+meerkat-connectivity = { path = "../crates/meerkat-connectivity" }
+futures-util.workspace = true
+notify = { version = "8.2", default-features = false, features = ["macos_fsevent"] }
+url = "2.5.8"
+unicode-width = "0.2"
+meerkat-protocol = { path = "../crates/meerkat-protocol" }
+# Finding, downloading and verifying a Host release (`host_package`).
+meerkat-release = { path = "../crates/meerkat-release" }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+# This revision uses the official standalone GPUI 0.3.0 crates.
+gpui = "=0.3.0"
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit.git", rev = "38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f", features = ["syntect"] }
+# Desktop ships on macOS and Windows. The optional GTK backend is unused.
+tray-icon = { version = "0.26", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif"] }
+serde.workspace = true
+serde_json.workspace = true
+dirs = "7.0.0"
+tempfile.workspace = true
+raw-window-handle = "0.6.2"
+flexi_logger = { version = "0.31.10", default-features = false }
+log = { version = "0.4.34", features = ["std"] }
+qrcode = { version = "0.14.1", default-features = false }
+# SHA-256 of an image uploaded with a message; already built for meerkat-presentation.
+ring.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = { version = "0.3.1", default-features = false, features = ["alloc"] }
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSound", "UNNotificationTrigger"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage", "NSDockTile", "NSImageView", "NSControl", "NSView", "NSWindow", "NSButton", "NSScreen", "NSWorkspace", "NSRunningApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSVisualEffectView", "NSGlassEffectView", "NSAppearance", "NSGraphics", "NSGraphicsContext", "NSBitmapImageRep", "NSImageRep", "NSCursor", "NSEvent", "NSTrackingArea", "objc2-core-foundation", "objc2-quartz-core", "libc"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSLocale", "NSArray", "NSString", "NSAppleEventManager", "NSAppleEventDescriptor", "NSBundle", "NSError", "NSURL", "NSHost", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "block2"] }
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_SystemInformation", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-registry = "0.6.1"
+# WinRT Bluetooth, COM file dialogs and Windows Imaging Component icon conversion.
+windows = { version = "0.62.2", features = [
+    "Devices_Bluetooth_Advertisement",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Enumeration",
+    "Devices_Radios",
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Imaging",
+    "Win32_System_Com",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+# Enable headless GPUI accessibility regression tests.
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit.git", rev = "38686fcff7d9c1224bfe327c2cf4c4c9d9bd337f", features = ["test-support"] }
+meerkat-host = { path = "../crates/meerkat-host" }
+# Tests only: the fake Host service's in-memory streams (`hosts/fake.rs`).
+tokio = { workspace = true, features = ["io-util", "sync", "rt"] }
+# Tests only: the fake Host service the client setup tests talk to over in-memory frames.
+meerkat-protocol = { path = "../crates/meerkat-protocol", features = ["ipc"] }
+prost = "0.14"
+
+# `cargo packager -p meerkat --release` (from the repository root): macOS .app + DMG, Windows NSIS
+# (platform defaults). Artifacts go to the repository's `dist/`.
+[package.metadata.packager]
+product-name = "Meerkat"
+identifier = "app.meerkat.desktop"
+out-dir = "../dist"
+# Always rebuild: a `--features diagnostics` build overwrites target/release/meerkat.
+before-packaging-command = "bash ../scripts/build_desktop.sh"
+icons = ["assets/meerkat-app-icon.icns"]
+# Host stays a separate executable, built with its unwind profile.
+binaries = [{ path = "meerkat", main = true }, { path = "meerkat-host", main = false }]
+# Windows only: the hook forwarder is staged by the packaging hook.
+resources = [{ src = ".host-bundle/*.exe", target = "." }]
+
+[package.metadata.packager.nsis]
+installer-icon = "assets/meerkat-app-icon.ico"
+
+[package.metadata.packager.macos]
+minimum-system-version = "15.0"
+background-app = true
+info-plist-path = "assets/buddy-info.plist"
+# Local and CI builds use ad-hoc signing. For distribution use scripts/sign_macos_dmg.sh.
+signing-identity = "-"

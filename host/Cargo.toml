@@ -1,0 +1,48 @@
+[package]
+name = "meerkat-host-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Meerkat Host server executable and management CLI: serve, service install/start/stop/upgrade, devices and pairing"
+default-run = "meerkat-host"
+
+[lib]
+name = "meerkat_host_cli"
+
+# Built with `--profile host` for distribution (unwind, unlike the desktop's release).
+[[bin]]
+name = "meerkat-host"
+path = "src/main.rs"
+
+# Forwards the Agents' hook reports to `link.sock` on Windows (a no-op elsewhere); the Host
+# copies it from beside its program. Not verified on Windows yet.
+[[bin]]
+name = "meerkat-hook"
+path = "src/bin/meerkat-hook.rs"
+
+[dependencies]
+meerkat-connectivity = { path = "../crates/meerkat-connectivity" }
+meerkat-host = { path = "../crates/meerkat-host" }
+meerkat-client = { path = "../crates/meerkat-client" }
+meerkat-protocol = { path = "../crates/meerkat-protocol" }
+meerkat-service-manager = { path = "../crates/meerkat-service-manager" }
+clap.workspace = true
+dirs = "7.0.0"
+flexi_logger = { version = "0.31.10", default-features = false }
+log = { version = "0.4.34", features = ["std"] }
+# Pairing shows the phone's QR code in the terminal.
+qrcode = { version = "0.14.1", default-features = false }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# `serve`'s console events and console window (`console`); already built for Tokio and the Host.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

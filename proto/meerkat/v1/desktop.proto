@@ -1,0 +1,1753 @@
+// 标准 desktop client 的业务契约；不序列化内部 HostCommand / HostView。
+// 服务 transport 将统一接入这些请求，当前 /v1 信封尚未使用它们。
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/catalog.proto";
+import "meerkat/v1/common.proto";
+import "meerkat/v1/control.proto";
+import "meerkat/v1/conversation.proto";
+import "meerkat/v1/host.proto";
+
+// 服务分配的 opaque 会话地址，可在 Harness 尚未返回 native ID 时使用。
+message SessionAddress {
+  Provider provider = 1;
+  string session_id = 2;
+}
+
+// 没有 path 表示恢复自动探测，不是“这次没有修改这个 provider”。
+message RuntimePath {
+  Provider provider = 1;
+  optional string path = 2;
+}
+
+// Explicit UDP configuration, independent of the legacy TCP listener port.
+message PeerDirectAddress {
+  string host = 1;
+  uint32 port = 2;
+}
+
+message PeerConnectivitySettings {
+  string bind_address = 1;
+  repeated PeerDirectAddress advertised_addresses = 2;
+  repeated string relay_urls = 3;
+  bool automatic_port_mapping = 4;
+  RelayQadConfig relay_qad = 5;
+}
+
+message HostSettings {
+  Provider default_provider = 1;
+  repeated RuntimePath runtime_paths = 2;
+  bool remote_enabled = 3;
+  bool hide_claude_imports = 4;
+  PeerConnectivitySettings peer_connectivity = 5;
+}
+
+message HostSettingsPatch {
+  optional Provider default_provider = 1;
+  repeated RuntimePath runtime_paths = 2;
+  optional bool remote_enabled = 3;
+  optional bool hide_claude_imports = 4;
+  // Presence replaces the complete peer configuration; absence leaves it unchanged.
+  PeerConnectivitySettings peer_connectivity = 5;
+}
+
+message HostSettingsSnapshot {
+  uint64 revision = 1;
+  HostSettings effective = 2;
+  // 只有确有未生效修改时提供；不与 effective 混用。
+  HostSettings pending = 3;
+  Failure error = 4;
+}
+
+message DesktopRequest {
+  string id = 1;
+  // 服务业务修改必须提供；读取与连接查看状态不要求。
+  optional string epoch = 2;
+  oneof operation {
+    DesktopReadSettings read_settings = 10;
+    DesktopUpdateSettings update_settings = 11;
+    DesktopSelectView select_view = 12;
+    DesktopReadConversation read_conversation = 13;
+    DesktopReadSnapshot read_snapshot = 14;
+    DesktopReadToolOutput read_tool_output = 15;
+    DesktopReadPendingDetail read_pending_detail = 16;
+    DesktopReadImage read_image = 17;
+    DesktopReadQueue read_queue = 18;
+    DesktopSubmitInput submit_input = 20;
+    DesktopInterrupt interrupt = 21;
+    DesktopRespondChoice respond_choice = 22;
+    DesktopRespondAnswers respond_answers = 23;
+    DesktopEditQueued edit_queued = 24;
+    DesktopCancelQueued cancel_queued = 25;
+    DesktopSteerQueued steer_queued = 26;
+    DesktopResumeQueue resume_queue = 27;
+    DesktopReadSessionConfiguration read_session_configuration = 30;
+    DesktopReadModelOptions read_model_options = 31;
+    DesktopSetPermission set_permission = 32;
+    DesktopSetModel set_model = 33;
+    DesktopSetEffort set_effort = 34;
+    DesktopWorktreeRequest worktrees = 40;
+    DesktopProjectRequest projects = 41;
+    DesktopSetLocale set_locale = 42;
+    DesktopSetPresence set_presence = 43;
+    DesktopRuntimeRequest runtimes = 44;
+    DesktopIntegrationRequest integrations = 45;
+    DesktopSessionRequest sessions = 46;
+    DesktopReadFilePreview read_file_preview = 47;
+    DesktopObservationRequest observe = 48;
+    DesktopSubscriptionRequest subscriptions = 49;
+    DesktopRemoteRequest remote = 50;
+    DesktopAttachmentRequest attachments = 51;
+    DesktopMaintenanceRequest maintenance = 52;
+    DesktopReadFilePreviewImage read_file_preview_image = 53;
+    DesktopServiceRequest service = 54;
+    DesktopReadAccountUsage read_account_usage = 55;
+    DesktopResourceTransfer resource_transfer = 56;
+  }
+}
+
+message DesktopReadSettings {}
+
+message DesktopUpdateSettings {
+  uint64 expected_revision = 1;
+  HostSettingsPatch patch = 2;
+}
+
+message DesktopSelectView {
+  // 不带表示离开会话页面；只改变此连接的查看对象。
+  SessionAddress session = 1;
+}
+
+message DesktopReadConversation {
+  SessionAddress session = 1;
+  optional uint64 before = 2;
+  // 1..200；还要受连接的 encoded-byte budget 限制。
+  uint32 limit = 3;
+}
+
+enum SubmitMode {
+  SUBMIT_MODE_UNSPECIFIED = 0;
+  SUBMIT_MODE_SEND = 1;
+  SUBMIT_MODE_ENQUEUE = 2;
+  SUBMIT_MODE_STEER = 3;
+}
+
+message DesktopSubmitInput {
+  SessionAddress session = 1;
+  string text = 2;
+  // 已经由本连接主体上传的附件 ID；权限/过期与总量由 Host 裁决。
+  repeated string attachments = 3;
+  SubmitMode mode = 4;
+}
+
+message DesktopInterrupt {
+  SessionAddress session = 1;
+}
+
+// 一页会话摘要与 Host 元数据；正文和工具明细单独按需读取。
+message DesktopReadSnapshot {
+  optional string cursor = 1;
+  uint32 limit = 2;
+  SessionSourceFilter source_filter = 3;
+  // Absent keeps the unfiltered desktop snapshot contract.
+  DesktopHistoryQuery history = 4;
+}
+
+enum DesktopHistorySessionFilter {
+  DESKTOP_HISTORY_SESSION_FILTER_UNSPECIFIED = 0;
+  DESKTOP_HISTORY_SESSION_FILTER_ALL = 1;
+  DESKTOP_HISTORY_SESSION_FILTER_NEEDS_INPUT = 2;
+  DESKTOP_HISTORY_SESSION_FILTER_TO_REVIEW = 3;
+  DESKTOP_HISTORY_SESSION_FILTER_RUNNING = 4;
+  DESKTOP_HISTORY_SESSION_FILTER_DONE = 5;
+  DESKTOP_HISTORY_SESSION_FILTER_ARCHIVED = 6;
+}
+
+message DesktopHistoryQuery {
+  oneof preview {
+    uint32 recent_per_project = 1;
+    uint32 active_days = 2;
+  }
+  DesktopHistorySessionFilter status = 3;
+  // Additional rows for search, focused projects or manually expanded groups.
+  repeated DesktopHistorySlice slices = 4;
+  // Open/persisted tabs can be resolved by service address or native ID.
+  repeated SessionAddress include_sessions = 5;
+}
+
+message DesktopHistorySlice {
+  oneof scope {
+    string project = 1;
+    bool unassigned = 2;
+  }
+  string query = 3;
+  DesktopHistorySessionFilter status = 4;
+  optional uint32 max_sessions = 5;
+}
+
+message DesktopHistoryGroup {
+  optional string project = 1;
+  uint64 total = 2;
+  uint64 preview = 3;
+}
+
+message DesktopSnapshot {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  repeated DesktopProject projects = 3;
+  repeated DesktopSessionSummary sessions = 4;
+  repeated DesktopAttention attention = 5;
+  // 只有 owner 投影可带此项；DTO 解码不替代服务端授权。
+  HostSettingsSnapshot settings = 6;
+  optional string next_cursor = 7;
+  // Group counts for the requested preview, on its first page.
+  repeated DesktopHistoryGroup history_groups = 8;
+  bool history_has_more = 9;
+}
+
+enum ProjectAvailability {
+  PROJECT_AVAILABILITY_UNSPECIFIED = 0;
+  PROJECT_AVAILABILITY_CHECKING = 1;
+  PROJECT_AVAILABILITY_AVAILABLE = 2;
+  PROJECT_AVAILABILITY_MISSING = 3;
+  PROJECT_AVAILABILITY_INACCESSIBLE = 4;
+}
+
+message DesktopProject {
+  string id = 1;
+  string name = 2;
+  string path = 3;
+  bool git = 4;
+  ProjectAvailability availability = 5;
+  Failure error = 6;
+}
+
+message DesktopSessionSummary {
+  SessionAddress address = 1;
+  optional string native_id = 2;
+  string title = 3;
+  string cwd = 4;
+  optional string project_id = 5;
+  int64 updated_ms = 6;
+  DesktopSessionState state = 7;
+  DesktopSessionCapabilities capabilities = 8;
+  Failure error = 9;
+  DesktopSessionPresentation presentation = 10;
+  SessionSourceInfo source = 11;
+}
+
+message DesktopSessionState {
+  bool running = 1;
+  bool waiting_approval = 2;
+  bool waiting_input = 3;
+  bool read_only = 4;
+  bool closing = 5;
+  bool archived = 6;
+  bool unread = 7;
+  optional int64 running_since_ms = 8;
+  optional int64 waiting_since_ms = 9;
+  // 这一轮已结束，后台命令（后台运行的 Bash、Monitor）仍在运行。不影响 running 的语义。
+  bool background = 10;
+}
+
+// 显示/交互能力，不是授权。Host 仍根据实际状态和身份校验每次操作。
+message DesktopSessionCapabilities {
+  bool send = 1;
+  bool steer = 2;
+  bool enqueue = 3;
+  bool interrupt = 4;
+  bool approve = 5;
+  bool answer = 6;
+  bool fork = 7;
+  bool join = 8;
+  bool resume = 9;
+}
+
+enum DesktopAttentionKind {
+  DESKTOP_ATTENTION_KIND_UNSPECIFIED = 0;
+  DESKTOP_ATTENTION_KIND_APPROVAL = 1;
+  DESKTOP_ATTENTION_KIND_INPUT = 2;
+  DESKTOP_ATTENTION_KIND_COMPLETED = 3;
+  DESKTOP_ATTENTION_KIND_FAILED = 4;
+}
+
+message DesktopAttention {
+  string id = 1;
+  SessionAddress session = 2;
+  DesktopAttentionKind kind = 3;
+  string message = 4;
+}
+
+message DesktopReadToolOutput {
+  SessionAddress session = 1;
+  string tool_id = 2;
+  optional string cursor = 3;
+  // 1..65536 UTF-8 bytes；cursor 绑定 Host epoch/资源/version/位置。
+  uint32 max_bytes = 4;
+}
+
+message DesktopReadPendingDetail {
+  SessionAddress session = 1;
+  string pending_id = 2;
+  optional string cursor = 3;
+  uint32 max_bytes = 4;
+}
+
+message DesktopReadImage {
+  SessionAddress session = 1;
+  string image_id = 2;
+}
+
+message DesktopRespondChoice {
+  SessionAddress session = 1;
+  string pending_id = 2;
+  // 必须来自当前 pending 的 choices，并由 Host 再次绑定 attempt/权限检查。
+  string choice_id = 3;
+  optional string review_token = 4;
+  optional string feedback = 5;
+}
+
+// 回答问题类 pending：DesktopPending.questions 中每题一条，按 index 对应。
+message DesktopRespondAnswers {
+  SessionAddress session = 1;
+  string pending_id = 2;
+  repeated QuestionAnswer answers = 3;
+}
+
+// Cursor 绑定 identity/session/queue revision；变化后旧 cursor 必须拒绝并重读。
+message DesktopReadQueue {
+  SessionAddress session = 1;
+  optional string cursor = 2;
+  uint32 limit = 3;
+}
+
+// 只包含仍待发送的输入，不把缺席或读取结束当作执行完成。
+// 文本完整且不裁剪；Host 必须同时遵守 encoded-byte budget。
+message DesktopQueuePage {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  bool paused = 4;
+  Failure pause_error = 5;
+  repeated DesktopQueuedInput items = 6;
+  optional string next_cursor = 7;
+  // 队列最多容纳的输入数（Host 的上限）；满时 Enqueue 与 Send 排队被拒绝。
+  uint32 limit = 8;
+}
+
+message DesktopQueuedInput {
+  string id = 1;
+  string text = 2;
+  repeated ImageRef attachments = 3;
+  // 普通 Send 在当前 turn 结束后发送；不是显式 Enqueue。
+  bool held_send = 4;
+  Failure error = 5;
+}
+
+// 原地编辑文字；附件/ID/顺序不变。空文字是否仍有附件由 Host 裁决。
+// 不先从队列移入 client 草稿，不创建需要断连释放的编辑占位。
+message DesktopEditQueued {
+  SessionAddress session = 1;
+  string queue_id = 2;
+  uint64 expected_revision = 3;
+  string text = 4;
+}
+
+// 修改按完整队列 revision 乐观并发校验；不是条目下标。
+message DesktopCancelQueued {
+  SessionAddress session = 1;
+  string queue_id = 2;
+  uint64 expected_revision = 3;
+}
+
+message DesktopSteerQueued {
+  SessionAddress session = 1;
+  string queue_id = 2;
+  uint64 expected_revision = 3;
+}
+
+message DesktopResumeQueue {
+  SessionAddress session = 1;
+  uint64 expected_revision = 2;
+}
+
+// 当前配置与待生效配置分开；请求 accepted 不等于已生效。
+message DesktopSessionConfiguration {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  Permission permission = 4;
+  Model model = 5;
+  Effort effort = 6;
+}
+
+message DesktopReadSessionConfiguration {
+  SessionAddress session = 1;
+}
+
+message DesktopReadModelOptions {
+  Provider provider = 1;
+}
+
+enum ModelDiscoveryState {
+  MODEL_DISCOVERY_STATE_UNSPECIFIED = 0;
+  MODEL_DISCOVERY_STATE_LOADING = 1;
+  MODEL_DISCOVERY_STATE_READY = 2;
+  MODEL_DISCOVERY_STATE_FAILED = 3;
+}
+
+// Host 共享探测缓存；client 读取不重复启动同一探测任务。
+// READY + 空 items 是成功的空列表，不能当作未知/正在读取。
+// 最多 200 个模型；同时受 encoded-byte budget 限制，超出须显式失败而非静默裁剪。
+message DesktopModelOptions {
+  HostIdentity identity = 1;
+  Provider provider = 2;
+  uint64 revision = 3;
+  ModelDiscoveryState state = 4;
+  repeated ModelOption items = 5;
+  Failure error = 6;
+}
+
+// 读取 Host 上该 Agent 当前登录账号的套餐用量。由 Agent 自己用它的登录去取（Claude Code
+// 的 get_usage 控制请求，Codex app-server 的 account/rateLimits/read），Host 与 client
+// 都不接触凭据。Host 每个 Agent 共享一份结果：没读过、上次读取已超过 5 分钟，或 refresh
+// 为真且没有读取在进行时，才启动一次读取；不轮询。不要求 epoch。
+message DesktopReadAccountUsage {
+  Provider provider = 1;
+  bool refresh = 2;
+  // A visible quota page asks the Host to apply its shorter freshness window.
+  bool visible = 3;
+}
+
+// READY 带 usage；FAILED 带 error，并保留上次读到的 usage（若有）；LOADING 读取期间也保留
+// 上次的 usage。
+message DesktopAccountUsage {
+  HostIdentity identity = 1;
+  Provider provider = 2;
+  uint64 revision = 3;
+  AccountUsageState state = 4;
+  AccountUsage usage = 5;
+  Failure error = 6;
+}
+
+// expected_revision 对应 session configuration revision。
+// client 根据 permission.options.risk 做用户确认；Host 校验 provider、可选项、policy 与 Harness 结果。
+message DesktopSetPermission {
+  SessionAddress session = 1;
+  uint64 expected_revision = 2;
+  PermissionId option = 3;
+}
+
+message DesktopSetModel {
+  SessionAddress session = 1;
+  uint64 expected_revision = 2;
+  string option = 3;
+}
+
+message DesktopSetEffort {
+  SessionAddress session = 1;
+  uint64 expected_revision = 2;
+  string option = 3;
+}
+
+// 业务 worktree 管理；不包含客户端草稿开关。
+message DesktopWorktreeRequest {
+  oneof operation {
+    DesktopReadWorktrees read = 1;
+    DesktopReadSessionWorktree read_session = 2;
+    DesktopCheckWorktrees check = 3;
+    DesktopRemoveWorktree remove = 4;
+    DesktopReadWorktreeJob read_job = 5;
+  }
+}
+
+message DesktopReadWorktrees {
+  optional string cursor = 1;
+  uint32 limit = 2;
+}
+
+message DesktopReadSessionWorktree {
+  SessionAddress session = 1;
+}
+
+// owner 操作，启动检查 job；不清除其他 client 的读取/删除结果。
+message DesktopCheckWorktrees {}
+
+// owner 操作；expected_revision 是 worktree catalog revision。
+// 即使 force=true 也必须由 Host 拒绝 busy/creating，不能强杀执行。
+message DesktopRemoveWorktree {
+  string worktree_id = 1;
+  uint64 expected_revision = 2;
+  bool force = 3;
+}
+
+// owner 读取；Host 校验 job 所属实例与权限，不按“最近一次删除”返回。
+message DesktopReadWorktreeJob {
+  string job_id = 1;
+}
+
+enum DesktopWorktreeRecordState {
+  DESKTOP_WORKTREE_RECORD_STATE_UNSPECIFIED = 0;
+  DESKTOP_WORKTREE_RECORD_STATE_CREATING = 1;
+  DESKTOP_WORKTREE_RECORD_STATE_READY = 2;
+  DESKTOP_WORKTREE_RECORD_STATE_REMOVED = 3;
+}
+
+// 持久记录里的原生 owner，不冒充服务分配的 SessionAddress。
+message DesktopWorktreeOwner {
+  Provider provider = 1;
+  string native_session_id = 2;
+}
+
+message DesktopWorktreeRecord {
+  string id = 1;
+  string path = 2;
+  string main = 3;
+  string sub = 4;
+  string branch = 5;
+  uint64 created_ms = 6;
+  DesktopWorktreeRecordState state = 7;
+  ProjectAvailability availability = 8;
+  bool busy = 9;
+  DesktopWorktreeOwner owner = 10;
+  Failure error = 11;
+}
+
+// 最多 200 项，并受字节预算约束；cursor 绑定 identity/catalog revision。
+message DesktopWorktreePage {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  repeated DesktopWorktreeRecord records = 3;
+  optional string next_cursor = 4;
+  // catalog 读取/保存错误，不覆盖 Git 操作的独立结果。
+  Failure error = 5;
+}
+
+enum DesktopSessionWorktreeState {
+  DESKTOP_SESSION_WORKTREE_STATE_UNSPECIFIED = 0;
+  DESKTOP_SESSION_WORKTREE_STATE_CREATING = 1;
+  DESKTOP_SESSION_WORKTREE_STATE_READY = 2;
+  DESKTOP_SESSION_WORKTREE_STATE_FAILED = 3;
+  DESKTOP_SESSION_WORKTREE_STATE_NOT_USED = 4;
+}
+
+message DesktopSessionWorktree {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  DesktopSessionWorktreeState state = 4;
+  optional string record_id = 5;
+  optional string path = 6;
+  optional string branch = 7;
+  Failure error = 8;
+}
+
+enum DesktopWorktreeJobKind {
+  DESKTOP_WORKTREE_JOB_KIND_UNSPECIFIED = 0;
+  DESKTOP_WORKTREE_JOB_KIND_CHECK = 1;
+  DESKTOP_WORKTREE_JOB_KIND_REMOVE = 2;
+}
+
+enum DesktopManagementJobState {
+  DESKTOP_MANAGEMENT_JOB_STATE_UNSPECIFIED = 0;
+  DESKTOP_MANAGEMENT_JOB_STATE_QUEUED = 1;
+  DESKTOP_MANAGEMENT_JOB_STATE_RUNNING = 2;
+  DESKTOP_MANAGEMENT_JOB_STATE_SUCCEEDED = 3;
+  DESKTOP_MANAGEMENT_JOB_STATE_REJECTED = 4;
+  DESKTOP_MANAGEMENT_JOB_STATE_FAILED = 5;
+}
+
+message DesktopWorktreeJob {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  DesktopWorktreeJobKind kind = 4;
+  DesktopManagementJobState state = 5;
+  optional string worktree_id = 6;
+  // 仅 Remove + Succeeded 有值，false 也必须显式保留。
+  optional bool branch_kept = 7;
+  // Failed/Rejected 必须给稳定 code，例如 worktree_dirty/worktree_busy/git_failed。
+  Failure error = 8;
+  // 物理删除与记录落盘是两个事实；删除成功后保存失败也必须显式报告。
+  Failure persistence_error = 9;
+}
+
+message DesktopProjectRequest {
+  oneof operation {
+    DesktopReadProjects read = 1;
+    DesktopAddProject add = 2;
+    DesktopRemoveProject remove = 3;
+    DesktopImportProjects import = 4;
+    DesktopReadProjectImport read_import = 5;
+    DesktopWorkspaceOperation workspace = 6;
+  }
+}
+
+// Workspace Git commands refer to registered projects on this Host. Trusted directories
+// are granted by the local Host administrator and can only be listed over the wire.
+message DesktopWorkspaceOperation {
+  oneof operation {
+    bool roots = 1;
+    string status = 2;
+    string fetch = 3;
+    string pull = 4;
+    string push = 5;
+    string verify = 6;
+    DesktopWorkspaceClone clone = 7;
+    DesktopWorkspaceDiff diff = 8;
+    DesktopWorkspaceApply apply = 9;
+    bool github_status = 10;
+    string github_repo = 11;
+    GithubIssueSearch github_issues = 12;
+    GithubIssueLookup github_issue = 13;
+    GithubPullLookup github_pull = 14;
+    // Bypass the Host cache for this registered project ID.
+    string github_repo_refresh = 15;
+    DesktopWorkspacePath list_directory = 17;
+    DesktopWorkspacePath preview_file = 18;
+    DesktopWorkspacePath file_diff = 19;
+  }
+  // With github_repo, omit icon resolution and transfer. Legacy Hosts ignore
+  // this hint and still return usable repository metadata.
+  bool github_repo_omit_icon = 16;
+}
+
+message DesktopWorkspacePath {
+  string project_id = 1;
+  string path = 2;
+}
+
+message DesktopWorkspaceEntry {
+  string name = 1;
+  bool directory = 2;
+}
+
+message DesktopWorkspaceDirectory {
+  repeated DesktopWorkspaceEntry entries = 1;
+}
+
+message DesktopWorkspaceClone {
+  string root = 1;
+  string name = 2;
+  string url = 3;
+  string branch = 4;
+}
+
+message DesktopWorkspaceDiff {
+  string project_id = 1;
+  repeated string paths = 2;
+}
+
+message DesktopWorkspaceApply {
+  string project_id = 1;
+  DesktopWorkspacePatch patch = 2;
+}
+
+message DesktopWorkspacePatch {
+  string base = 1;
+  bytes patch = 2;
+}
+
+message DesktopWorkspaceReply {
+  oneof result {
+    DesktopWorkspaceRoots roots = 1;
+    DesktopWorkspaceStatus status = 2;
+    string message = 3;
+    DesktopWorkspacePatch patch = 4;
+    DesktopWorkspaceCloned cloned = 5;
+    GithubStatus github_status = 6;
+    GithubRepo github_repo = 7;
+    GithubIssues github_issues = 8;
+    GithubIssue github_issue = 9;
+    GithubPull github_pull = 10;
+    DesktopWorkspaceDirectory directory = 11;
+    string text = 12;
+  }
+}
+
+message GithubIssueSearch {
+  string project_id = 1;
+  string query = 2;
+  bool upstream = 3;
+}
+
+message GithubIssueLookup {
+  string project_id = 1;
+  uint32 number = 2;
+  bool upstream = 3;
+}
+
+message GithubPullLookup {
+  string project_id = 1;
+  // Empty for the registered project, otherwise a linked worktree on this Host.
+  string checkout = 2;
+}
+
+message GithubQuota {
+  string name = 1;
+  uint32 remaining = 2;
+  uint32 limit = 3;
+  int64 reset_unix_seconds = 4;
+}
+
+message GithubStatus {
+  bool available = 1;
+  bool authenticated = 2;
+  string account = 3;
+  string message = 4;
+  repeated GithubQuota buckets = 5;
+}
+
+message GithubRepo {
+  string slug = 1;
+  bool is_fork = 2;
+  string parent_slug = 3;
+  bytes icon_png = 4;
+}
+
+message GithubIssues {
+  repeated GithubIssue issues = 1;
+}
+
+message GithubIssue {
+  uint32 number = 1;
+  string title = 2;
+  string state = 3;
+  string url = 4;
+  string author = 5;
+  string body = 6;
+  repeated GithubComment comments = 7;
+}
+
+message GithubComment {
+  string author = 1;
+  string body = 2;
+}
+
+message GithubPull {
+  uint32 number = 1;
+  string title = 2;
+  string state = 3;
+  string url = 4;
+  string head = 5;
+  string base = 6;
+  string checks_state = 7;
+  repeated GithubCheck failed_checks = 8;
+}
+
+message GithubCheck {
+  string name = 1;
+  string url = 2;
+}
+
+message DesktopWorkspaceRoots {
+  repeated string roots = 1;
+}
+
+message DesktopWorkspaceStatus {
+  string branch = 1;
+  string head = 2;
+  string upstream = 3;
+  uint32 ahead = 4;
+  uint32 behind = 5;
+  string remote_url = 6;
+  repeated DesktopWorkspaceFile files = 7;
+  repeated string worktrees = 8;
+}
+
+message DesktopWorkspaceFile {
+  string path = 1;
+  string status = 2;
+}
+
+message DesktopWorkspaceCloned {
+  string project_id = 1;
+  string path = 2;
+}
+
+message DesktopReadProjects {
+  optional string cursor = 1;
+  uint32 limit = 2;
+}
+
+// Host 所在机器的路径，client 不用本机 filesystem 解释它。
+message DesktopAddProject {
+  string path = 1;
+  uint64 expected_revision = 2;
+  optional string name = 3;
+}
+
+// 只从项目列表移除，不删除文件夹。
+message DesktopRemoveProject {
+  string project_id = 1;
+  uint64 expected_revision = 2;
+}
+
+// sources 必须明确、非空且不重复；不默认导入所有来源。
+// expected_revision 属于 project catalog；接受后启动异步 job，完成时不能覆盖其他修改。
+message DesktopImportProjects {
+  repeated Provider sources = 1;
+  uint64 expected_revision = 2;
+}
+
+message DesktopReadProjectImport {
+  string job_id = 1;
+}
+
+// 有独立 project catalog revision，供项目修改做并发校验。
+message DesktopProjectPage {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  repeated DesktopProject projects = 3;
+  optional string next_cursor = 4;
+  Failure error = 5;
+}
+
+// 来源的每个候选目录恰好计入一项。
+// already_listed：已在项目列表中，或本次导入中已由同一来源 / 更早来源加入。
+// unavailable：目录不存在，或不能作为项目（主目录、根目录、临时目录、worktree）。
+message DesktopProjectImportCounts {
+  uint64 added = 1;
+  uint64 already_listed = 2;
+  uint64 unavailable = 3;
+}
+
+message DesktopProjectImportOutcome {
+  Provider provider = 1;
+  oneof result {
+    DesktopProjectImportCounts counts = 2;
+    Failure error = 3;
+  }
+}
+
+// 成功必须覆盖全部 sources，且每个来源成功；部分失败用 Failed + 逐来源结果。
+// Running 可带已完成来源，Succeeded 仍需检查 persistence_error，不能假称落盘成功。
+message DesktopProjectImportJob {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  DesktopManagementJobState state = 4;
+  repeated Provider sources = 5;
+  repeated DesktopProjectImportOutcome outcomes = 6;
+  Failure error = 7;
+  Failure persistence_error = 8;
+}
+
+// Resolved client language, never the Host machine's system-language preference.
+enum DesktopClientLocale {
+  DESKTOP_CLIENT_LOCALE_UNSPECIFIED = 0;
+  DESKTOP_CLIENT_LOCALE_CHINESE = 1;
+  DESKTOP_CLIENT_LOCALE_ENGLISH = 2;
+}
+
+// Connection-local; must not change another client's projection or global settings.
+// Auto is resolved by the client before sending. Unknown values are rejected.
+message DesktopSetLocale {
+  DesktopClientLocale locale = 1;
+}
+
+// Connection-local visibility, independent of selected view (DesktopSelectView).
+// Closing the list retains selection; disconnect releases this presence only.
+// It never cancels execution, consumes approval or marks another client's view read.
+message DesktopSetPresence {
+  bool list_open = 1;
+  bool notifications_open = 2;
+}
+
+// Owner-only; detection uses the Host account environment, not the client's PATH.
+message DesktopRuntimeRequest {
+  oneof operation {
+    DesktopReadRuntimes read = 1;
+    DesktopDetectRuntimes detect = 2;
+    DesktopReadRuntimeJob read_job = 3;
+  }
+}
+
+message DesktopReadRuntimes {}
+
+// Requires epoch. Starts a job covering both providers; reply carries that job ID.
+// Concurrent detection is coalesced by Host, never run from the UI event loop.
+message DesktopDetectRuntimes {}
+
+message DesktopReadRuntimeJob {
+  string job_id = 1;
+}
+
+enum DesktopRuntimeSource {
+  DESKTOP_RUNTIME_SOURCE_UNSPECIFIED = 0;
+  DESKTOP_RUNTIME_SOURCE_CUSTOM = 1;
+  DESKTOP_RUNTIME_SOURCE_CACHED = 2;
+  DESKTOP_RUNTIME_SOURCE_PATH = 3;
+  DESKTOP_RUNTIME_SOURCE_INSTALLED = 4;
+  DESKTOP_RUNTIME_SOURCE_DESKTOP = 5;
+}
+
+// A version probe is not an authenticated Harness handshake or login check.
+message DesktopResolvedRuntime {
+  // Host path, at most 32768 UTF-8 bytes; never resolved on the client.
+  string executable = 1;
+  DesktopRuntimeSource source = 2;
+  // At most 16384 UTF-8 bytes. Empty output is preserved, not fabricated.
+  string version = 3;
+}
+
+message DesktopRuntimeProbe {
+  Provider provider = 1;
+  // May retain the previous outcome while a new probe is running.
+  bool busy = 2;
+  // Absent means no probe result yet, not success or an empty executable.
+  oneof result {
+    DesktopResolvedRuntime runtime = 3;
+    Failure error = 4;
+  }
+}
+
+enum DesktopLoginEnvironmentState {
+  DESKTOP_LOGIN_ENVIRONMENT_STATE_UNSPECIFIED = 0;
+  DESKTOP_LOGIN_ENVIRONMENT_STATE_PENDING = 1;
+  DESKTOP_LOGIN_ENVIRONMENT_STATE_READY = 2;
+  DESKTOP_LOGIN_ENVIRONMENT_STATE_FALLBACK = 3;
+}
+
+// No environment variables or credentials are exposed through this projection.
+message DesktopRuntimeSnapshot {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  DesktopLoginEnvironmentState login_env = 3;
+  // Required for FALLBACK; process environment remains usable, capture did not succeed.
+  Failure login_env_error = 4;
+  // At most one entry per provider; missing entry means not known yet.
+  repeated DesktopRuntimeProbe probes = 5;
+}
+
+// Succeeded means both providers resolved, not merely that the worker returned.
+// Failed preserves all completed outcomes, including partial success.
+message DesktopRuntimeDetectionJob {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  DesktopManagementJobState state = 4;
+  repeated DesktopRuntimeProbe outcomes = 5;
+  Failure error = 6;
+}
+
+message DesktopIntegrationRequest {
+  oneof operation {
+    DesktopReadIntegrations read = 1;
+    DesktopChangeIntegration change = 2;
+    DesktopReadIntegrationJob read_job = 3;
+  }
+}
+
+message DesktopReadIntegrations {}
+
+enum DesktopIntegrationAction {
+  DESKTOP_INTEGRATION_ACTION_UNSPECIFIED = 0;
+  DESKTOP_INTEGRATION_ACTION_INSTALL = 1;
+  DESKTOP_INTEGRATION_ACTION_TRUST = 2;
+  DESKTOP_INTEGRATION_ACTION_REMOVE = 3;
+}
+
+// Owner + epoch; expected_revision is the provider's IntegrationStatus revision.
+// Host checks platform/provider support and serializes changes for that provider.
+message DesktopChangeIntegration {
+  Provider provider = 1;
+  uint64 expected_revision = 2;
+  DesktopIntegrationAction action = 3;
+}
+
+message DesktopReadIntegrationJob {
+  string job_id = 1;
+}
+
+enum DesktopIntegrationState {
+  DESKTOP_INTEGRATION_STATE_UNSPECIFIED = 0;
+  DESKTOP_INTEGRATION_STATE_MISSING = 1;
+  DESKTOP_INTEGRATION_STATE_INSTALLED = 2;
+  DESKTOP_INTEGRATION_STATE_OUTDATED = 3;
+  DESKTOP_INTEGRATION_STATE_UNAVAILABLE = 4;
+}
+
+message DesktopIntegrationStatus {
+  Provider provider = 1;
+  bool supported = 2;
+  uint64 revision = 3;
+  DesktopIntegrationState state = 4;
+  // INSTALLED only: absent means no trust step or unknown hashes, distinct from false.
+  optional bool trusted = 5;
+  bool busy = 6;
+  // Required for UNAVAILABLE; an operation failure is instead reported by its job.
+  Failure error = 7;
+  // What the Host's own last change of this plugin came to: the update a check queues for
+  // an outdated plugin, or the hook forwarder a check refreshes. No client job reports it.
+  // Absent when none happened since a change of this plugin was last asked or ended.
+  DesktopIntegrationAutoUpdate auto_update = 8;
+}
+
+message DesktopIntegrationStillOutdated {}
+
+message DesktopIntegrationAutoUpdate {
+  oneof outcome {
+    // The plugin version now installed.
+    string updated_to = 1;
+    // The update ran, but the Agent still lists the older plugin.
+    DesktopIntegrationStillOutdated still_outdated = 2;
+    // Codes integration_update_failed or forwarder_update_failed; message is English.
+    Failure failed = 3;
+  }
+}
+
+message DesktopIntegrationSnapshot {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  // At most one entry per provider; empty means no status read yet.
+  repeated DesktopIntegrationStatus statuses = 3;
+}
+
+// Closing a client notice does not erase a job or its failure for other clients.
+message DesktopIntegrationJob {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  Provider provider = 4;
+  DesktopIntegrationAction action = 5;
+  DesktopManagementJobState state = 6;
+  // Optional rechecked status; must match provider. Succeeded requires a non-busy result.
+  DesktopIntegrationStatus result = 7;
+  Failure error = 8;
+}
+
+// Mutations require epoch. For operations carrying input, Request.id is its idempotency
+// key. Host validates content conflicts, native execution ownership and path authorization.
+message DesktopSessionRequest {
+  oneof operation {
+    DesktopCreateSession create = 1;
+    DesktopResumeSession resume = 2;
+    DesktopJoinSession join = 3;
+    DesktopForkSession fork = 4;
+    DesktopSetSessionMarks set_marks = 5;
+    DesktopReadSessionMarks read_marks = 6;
+    DesktopReadInput read_input = 7;
+  }
+}
+
+message DesktopSubmittedPrompt {
+  string text = 1;
+  // Already uploaded by this authenticated principal; Host verifies ownership/expiry.
+  repeated string attachments = 2;
+}
+
+// Only sent on first submission. Unsent drafts/provider/location choices stay in client.
+message DesktopCreateSession {
+  Provider provider = 1;
+  oneof location {
+    string project_id = 2;
+    // Host path, never interpreted against the client filesystem. A listed project's
+    // folder, or, with `source`, that session's own folder (its main checkout when it
+    // runs in a Meerkat worktree). Desktop profile only for the latter.
+    string directory = 3;
+    // The Host's folder for sessions without a project: one of its own is made for the
+    // session, named after its first message. Desktop profile only.
+    DesktopDefaultLocation default_location = 9;
+  }
+  DesktopSubmittedPrompt input = 4;
+  optional PermissionId permission = 5;
+  optional string model = 6;
+  optional string effort = 7;
+  bool worktree = 8;
+  // The session this draft was started from; only with `directory`, which it then lets
+  // be that session's folder although no project lists it.
+  SessionAddress source = 10;
+}
+
+message DesktopDefaultLocation {}
+
+// No input: adopt historical session without running a turn. With input: atomically
+// resume/adopt and submit (Wake). Same native session cannot acquire two execution owners.
+message DesktopResumeSession {
+  SessionAddress session = 1;
+  DesktopSubmittedPrompt input = 2;
+}
+
+// Adopt a live native session only when its Harness supports Join; no input is sent.
+message DesktopJoinSession {
+  SessionAddress session = 1;
+}
+
+// A submitted fork creates a distinct execution identity. The client retains its draft
+// until the request succeeds; request/receipt uncertainty never permits automatic resend.
+message DesktopForkSession {
+  SessionAddress session = 1;
+  // Native reply anchor; absent means entire source, empty is invalid.
+  optional string through = 2;
+  DesktopSubmittedPrompt input = 3;
+}
+
+// Host-level shared marks. At least one field; false is a change, not absence.
+// expected_revision belongs to this session's marks, not configuration or catalog.
+message DesktopSetSessionMarks {
+  SessionAddress session = 1;
+  uint64 expected_revision = 2;
+  optional bool archived = 3;
+  optional bool unread = 4;
+}
+
+enum DesktopSubmissionDisposition {
+  DESKTOP_SUBMISSION_DISPOSITION_UNSPECIFIED = 0;
+  DESKTOP_SUBMISSION_DISPOSITION_ACCEPTED = 1;
+  DESKTOP_SUBMISSION_DISPOSITION_QUEUED = 2;
+}
+
+// Accepted/Queued is not native execution completion. Input ID remains queryable.
+message DesktopSubmissionReceipt {
+  string input_id = 1;
+  DesktopSubmissionDisposition disposition = 2;
+  // Required for Queued; optional for Accepted (input may already have left its queue).
+  optional string queue_id = 3;
+}
+
+message DesktopSessionOpened {
+  HostIdentity identity = 1;
+  // Stable service address; never derived from a native ID that may not exist yet.
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  // Absent for Resume/Join without submitted input; no fabricated input record.
+  DesktopSubmissionReceipt input = 4;
+}
+
+message DesktopReadFilePreview {
+  SessionAddress session = 1;
+  // Link as written in the transcript. Relative paths use Host session cwd/home.
+  // Host validates read authorization and non-regular files before reading.
+  string target = 2;
+}
+
+// The bytes of the image file a preview link points to, resolved as DesktopReadFilePreview
+// resolves `target`. Answered with DesktopImageData: PNG or JPEG of at most 1 MiB (the
+// preview's read limit); image_too_large, image_unavailable (other formats), not_an_image.
+message DesktopReadFilePreviewImage {
+  SessionAddress session = 1;
+  string target = 2;
+}
+
+// One-based inclusive line range, as Host resolved it; end >= start.
+message DesktopPreviewLines {
+  uint64 start = 1;
+  uint64 end = 2;
+}
+
+enum DesktopPreviewTextFormat {
+  DESKTOP_PREVIEW_TEXT_FORMAT_UNSPECIFIED = 0;
+  DESKTOP_PREVIEW_TEXT_FORMAT_SOURCE = 1;
+  DESKTOP_PREVIEW_TEXT_FORMAT_MARKDOWN = 2;
+}
+
+message DesktopPreviewText {
+  // Host reads at most 1 MiB source bytes, cut at a line end if truncated.
+  // Lossy UTF-8 decoding can expand to 3 MiB; no silent wire truncation.
+  string text = 1;
+  string language = 2;
+  // MARKDOWN is limited to 128 KiB and cannot have truncated/large_markdown set.
+  DesktopPreviewTextFormat format = 3;
+  bool truncated = 4;
+  // Markdown too large for rendered view is shown as source.
+  bool large_markdown = 5;
+}
+
+enum DesktopPreviewUnavailable {
+  DESKTOP_PREVIEW_UNAVAILABLE_UNSPECIFIED = 0;
+  DESKTOP_PREVIEW_UNAVAILABLE_DIRECTORY = 1;
+  DESKTOP_PREVIEW_UNAVAILABLE_BINARY = 2;
+  DESKTOP_PREVIEW_UNAVAILABLE_MISSING = 3;
+}
+
+// Text rendering/highlighting is client-local, based on returned source/language.
+// A remote path must never trigger local filesystem reads or default-app launches.
+message DesktopFilePreview {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  string path = 3;
+  DesktopPreviewLines lines = 4;
+  oneof content {
+    DesktopPreviewText text = 5;
+    // An image file: id `file`, no metadata; its bytes come from
+    // DesktopReadFilePreviewImage with the same target.
+    ImageRef image = 6;
+    DesktopPreviewUnavailable unavailable = 7;
+    Failure error = 8;
+  }
+}
+
+message DesktopReadSessionMarks {
+  SessionAddress session = 1;
+}
+
+message DesktopSessionMarks {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  uint64 revision = 3;
+  bool archived = 4;
+  bool unread = 5;
+  // Persistence failures are explicit; do not dismiss them as a successful save.
+  Failure error = 6;
+}
+
+// Host checks authenticated principal ownership of input_id across the whole instance.
+// Missing after restart/expiry means outcome unknown, never proof of NotSent.
+message DesktopReadInput {
+  // Optional filter. Omit to resolve a Create/Fork whose assigned session reply was lost.
+  SessionAddress session = 1;
+  string input_id = 2;
+}
+
+message DesktopInputRecord {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  string id = 3;
+  uint64 revision = 4;
+  InputStatus status = 5;
+  optional string queue_id = 6;
+  optional string native_turn_id = 7;
+  Failure error = 8;
+}
+
+message DesktopObservationRequest {
+  oneof operation {
+    DesktopDeferFork defer_fork = 1;
+    DesktopReadDeferredFork read_deferred_fork = 2;
+    DesktopCancelDeferredFork cancel_deferred_fork = 3;
+    DesktopCommitDeferredFork commit_deferred_fork = 4;
+    DesktopReadHistoryStatus read_history_status = 5;
+    DesktopRefreshHistory refresh_history = 6;
+    DesktopReadHistoryJob read_history_job = 7;
+    DesktopReadAttention read_attention = 8;
+    DesktopAcknowledgeAttention acknowledge_attention = 9;
+  }
+}
+
+// Epoch required. Request.id identifies the intent, scoped to authenticated principal.
+// Draft text/attachments stay in the initiating client. Disconnect does not cancel it.
+message DesktopDeferFork {
+  SessionAddress session = 1;
+  optional string through = 2;
+}
+
+// Explicit ID only; not another client's current editing state or a global selection.
+message DesktopReadDeferredFork {
+  string intent_id = 1;
+}
+
+message DesktopCancelDeferredFork {
+  string intent_id = 1;
+  uint64 expected_revision = 2;
+}
+
+// Epoch + principal + Ready revision required. Atomically consumes the intent and
+// submits a distinct fork, using request.id as input ID; reply is DesktopSessionOpened.
+// The Host never auto-submits when the source becomes ready.
+message DesktopCommitDeferredFork {
+  string intent_id = 1;
+  uint64 expected_revision = 2;
+  DesktopSubmittedPrompt input = 3;
+}
+
+enum DesktopDeferredForkState {
+  DESKTOP_DEFERRED_FORK_STATE_UNSPECIFIED = 0;
+  DESKTOP_DEFERRED_FORK_STATE_WAITING = 1;
+  DESKTOP_DEFERRED_FORK_STATE_READY = 2;
+  DESKTOP_DEFERRED_FORK_STATE_CANCELLED = 3;
+  DESKTOP_DEFERRED_FORK_STATE_CONSUMED = 4;
+  DESKTOP_DEFERRED_FORK_STATE_FAILED = 5;
+}
+
+message DesktopDeferredForkIntent {
+  HostIdentity identity = 1;
+  SessionAddress session = 2;
+  string id = 3;
+  uint64 revision = 4;
+  optional string through = 5;
+  DesktopDeferredForkState state = 6;
+  // Required only for CONSUMED; must be a different service session address.
+  SessionAddress result_session = 7;
+  // Required only for FAILED.
+  Failure error = 8;
+}
+
+message DesktopReadHistoryStatus {}
+
+// Coalesced read-only filesystem refresh, no input execution. Returns a job ID/status.
+message DesktopRefreshHistory {}
+
+message DesktopReadHistoryJob {
+  string job_id = 1;
+}
+
+message DesktopHistoryStatus {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  bool first_loading = 3;
+  bool refreshing = 4;
+  bool truncated = 5;
+  Failure error = 6;
+  Failure marks_error = 7;
+}
+
+message DesktopHistoryRefreshJob {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  DesktopManagementJobState state = 4;
+  Failure error = 5;
+}
+
+message DesktopReadAttention {
+  optional string cursor = 1;
+  uint32 limit = 2;
+  bool include_handled = 3;
+  SessionSourceFilter source_filter = 4;
+}
+
+// Epoch + catalog revision required; 1..200 unique notice IDs. Acknowledgement only
+// marks notices handled; it cannot resolve native approvals/questions or stop work.
+message DesktopAcknowledgeAttention {
+  uint64 expected_revision = 1;
+  repeated string ids = 2;
+  SessionSourceFilter source_filter = 3;
+}
+
+message DesktopWezTermLocation {
+  uint64 pane = 1;
+  optional uint64 window = 2;
+  optional uint64 tab = 3;
+}
+
+enum DesktopNoticeLocationKind {
+  DESKTOP_NOTICE_LOCATION_KIND_UNSPECIFIED = 0;
+  DESKTOP_NOTICE_LOCATION_KIND_CODEX_APP = 1;
+  DESKTOP_NOTICE_LOCATION_KIND_MEERKAT = 2;
+  DESKTOP_NOTICE_LOCATION_KIND_TERMINAL = 3;
+  // Claude's desktop app, which runs Claude Code for a session selected there.
+  DESKTOP_NOTICE_LOCATION_KIND_CLAUDE_DESKTOP = 4;
+}
+
+message DesktopNoticeLocation {
+  oneof location {
+    DesktopWezTermLocation wezterm = 1;
+    DesktopNoticeLocationKind other = 2;
+  }
+}
+
+message DesktopAttentionNotice {
+  string id = 1;
+  SessionAddress session = 2;
+  DesktopAttentionKind kind = 3;
+  optional string agent = 4;
+  string summary = 5;
+  string cwd = 6;
+  DesktopNoticeLocation location = 7;
+  int64 at_ms = 8;
+  bool handled = 9;
+  // Notification delivery and jump errors stay in each client, never shared here.
+}
+
+// Cursor binds identity/revision/filter. Max 200 notices plus encoded byte budget.
+message DesktopAttentionPage {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  repeated DesktopAttentionNotice notices = 3;
+  optional string next_cursor = 4;
+}
+
+// At most 8 subscriptions per connection, each with 1..64 unique resources.
+// Authorization is checked for every resource at registration and publication.
+message DesktopSubscriptionRequest {
+  oneof operation {
+    DesktopSubscribe subscribe = 1;
+    DesktopUnsubscribe unsubscribe = 2;
+  }
+}
+
+message DesktopSubscribe {
+  string subscription_id = 1;
+  repeated DesktopResourceKey resources = 2;
+  // Host-wide publication cursor, NOT a resource's own revision. Omit for new stream.
+  // Old epoch/outside bounded replay window requires explicit invalidation, no silent gap.
+  DesktopPublicationCursor after = 3;
+  SessionSourceFilter source_filter = 4;
+}
+
+message DesktopPublicationCursor {
+  string epoch = 1;
+  uint64 revision = 2;
+}
+
+message DesktopUnsubscribe {
+  string subscription_id = 1;
+}
+
+enum DesktopGlobalResource {
+  reserved 10;
+  reserved "DESKTOP_GLOBAL_RESOURCE_RELAY";
+
+  DESKTOP_GLOBAL_RESOURCE_UNSPECIFIED = 0;
+  DESKTOP_GLOBAL_RESOURCE_ROOT = 1;
+  DESKTOP_GLOBAL_RESOURCE_HISTORY = 2;
+  DESKTOP_GLOBAL_RESOURCE_ATTENTION = 3;
+  DESKTOP_GLOBAL_RESOURCE_PROJECTS = 4;
+  DESKTOP_GLOBAL_RESOURCE_WORKTREES = 5;
+  DESKTOP_GLOBAL_RESOURCE_RUNTIMES = 6;
+  DESKTOP_GLOBAL_RESOURCE_INTEGRATIONS = 7;
+  DESKTOP_GLOBAL_RESOURCE_REMOTE = 8;
+  DESKTOP_GLOBAL_RESOURCE_DEVICES = 9;
+}
+
+enum DesktopSessionResourceKind {
+  DESKTOP_SESSION_RESOURCE_KIND_UNSPECIFIED = 0;
+  DESKTOP_SESSION_RESOURCE_KIND_CONVERSATION = 1;
+  DESKTOP_SESSION_RESOURCE_KIND_QUEUE = 2;
+  DESKTOP_SESSION_RESOURCE_KIND_CONFIGURATION = 3;
+  DESKTOP_SESSION_RESOURCE_KIND_MARKS = 4;
+  DESKTOP_SESSION_RESOURCE_KIND_INPUTS = 5;
+  DESKTOP_SESSION_RESOURCE_KIND_WORKTREE = 6;
+}
+
+message DesktopSessionResource {
+  SessionAddress session = 1;
+  DesktopSessionResourceKind resource = 2;
+}
+
+message DesktopResourceKey {
+  oneof kind {
+    DesktopGlobalResource global = 1;
+    DesktopSessionResource session = 2;
+    Provider models = 3;
+    string deferred_fork = 4;
+    // Owner + explicit authorized pairing ID. No general broadcast of pairing credentials.
+    string pairing = 5;
+    Provider account_usage = 6;
+  }
+}
+
+// Registration and revision baseline are atomic. Client registers before reading
+// resources, and re-reads any page invalidated during the read.
+message DesktopSubscriptionReady {
+  HostIdentity identity = 1;
+  string subscription_id = 2;
+  uint64 revision = 3;
+}
+
+message DesktopResourceChange {
+  DesktopResourceKey key = 1;
+  uint64 revision = 2;
+}
+
+// Bounded invalidation delta, not truncated content: 1..64 unique keys, <=64 KiB encoded.
+// Chain from_revision must equal the receiver's last publication cursor. Resource
+// revisions are independent. Client marks affected resources stale and re-reads them.
+message DesktopResourceChanges {
+  HostIdentity identity = 1;
+  string subscription_id = 2;
+  uint64 from_revision = 3;
+  uint64 to_revision = 4;
+  repeated DesktopResourceChange changes = 5;
+}
+
+// Sent for gaps, backpressure, authorization changes or unavailable replay. Client must
+// discard synchronization claim and resubscribe/read; socket close has the same effect.
+message DesktopSubscriptionInvalidated {
+  HostIdentity identity = 1;
+  string subscription_id = 2;
+  uint64 revision = 3;
+  string reason = 4;
+}
+
+// All operations owner-only; mutations also require epoch. Enabling remote uses the
+// revisioned HostSettings patch, never disables local IPC or stops the Host.
+message DesktopRemoteRequest {
+  reserved 9 to 11;
+  reserved "read_relay", "configure_relay", "retry_relay";
+
+  oneof operation {
+    DesktopReadRemoteStatus read_status = 1;
+    DesktopReadDevices read_devices = 2;
+    DesktopRevokeDevice revoke_device = 3;
+    DesktopRenameDevice rename_device = 4;
+    DesktopSetDeviceRole set_device_role = 5;
+    DesktopStartPairing start_pairing = 6;
+    DesktopReadPairing read_pairing = 7;
+    DesktopCancelPairing cancel_pairing = 8;
+  }
+}
+
+message DesktopReadRemoteStatus {}
+
+message DesktopReadDevices {
+  optional string cursor = 1;
+  uint32 limit = 2;
+}
+
+message DesktopRevokeDevice {
+  string device_id = 1;
+  uint64 expected_revision = 2;
+}
+
+message DesktopRenameDevice {
+  string device_id = 1;
+  uint64 expected_revision = 2;
+  // Absent explicitly resets the alias; device metadata/name remains independent.
+  optional string display_name = 3;
+}
+
+// Host enforces last-owner protection, online authorization changes and local recovery.
+message DesktopSetDeviceRole {
+  string device_id = 1;
+  uint64 expected_revision = 2;
+  DeviceRole role = 3;
+}
+
+// Role binds the issued token/payload; profile never grants owner privileges.
+message DesktopStartPairing {
+  // Absent: decide from the device store when issuing the token.
+  optional DeviceRole role = 1;
+}
+
+message DesktopReadPairing {
+  string pairing_id = 1;
+}
+
+// Only explicitly addressed and authorized flow; disconnect does not cancel other flows.
+message DesktopCancelPairing {
+  string pairing_id = 1;
+  uint64 expected_revision = 2;
+}
+
+enum DesktopManagedDeviceKind {
+  DESKTOP_MANAGED_DEVICE_KIND_UNSPECIFIED = 0;
+  DESKTOP_MANAGED_DEVICE_KIND_MOBILE = 1;
+  DESKTOP_MANAGED_DEVICE_KIND_DESKTOP = 2;
+}
+
+message DesktopManagedDevice {
+  string id = 1;
+  string name = 2;
+  optional string display_name = 3;
+  string model = 4;
+  // Public SPKI/base64url; full authentication never relies on a short display hint.
+  string public_key = 5;
+  DeviceRole role = 6;
+  DesktopManagedDeviceKind kind = 7;
+  uint64 paired_at = 8;
+  optional uint64 last_connected_at = 9;
+}
+
+message DesktopDevicePage {
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  repeated DesktopManagedDevice devices = 3;
+  optional string next_cursor = 4;
+  Failure error = 5;
+}
+
+enum DesktopListenerState {
+  DESKTOP_LISTENER_STATE_UNSPECIFIED = 0;
+  DESKTOP_LISTENER_STATE_OFF = 1;
+  DESKTOP_LISTENER_STATE_LISTENING = 2;
+  DESKTOP_LISTENER_STATE_FAILED = 3;
+}
+
+message DesktopRemoteStatus {
+  reserved 4 to 8;
+  reserved "state", "port", "discovery", "error", "discovery_error";
+
+  HostIdentity identity = 1;
+  uint64 revision = 2;
+  bool enabled = 3;
+  // What the remote side last could not do, in any listener state: revoke_not_saved (removed
+  // for this run, back after a restart), rename_not_saved, device_not_paired (renamed phone
+  // gone), pairing_not_saved (the
+  // code is spent), reconnect_not_saved; message is English. Cleared when remote control is
+  // turned on or off, a pairing starts, a device change is asked, or a remote
+  // configuration is saved.
+  Failure last_error = 9;
+  DesktopPeerStatus peer = 10;
+}
+
+message PeerIdentityBinding {
+  string host_id = 1;
+  bytes host_public_key = 2;
+  bytes endpoint_id = 3;
+  uint64 revision = 4;
+  bytes signature = 5;
+}
+
+// Public endpoint status. Never includes an invitation or a private key.
+message DesktopPeerStatus {
+  reserved 7;
+  reserved "signed_binding";
+
+  DesktopListenerState state = 1;
+  optional string bound_address = 2;
+  bytes endpoint_id = 3;
+  repeated PeerDirectAddress direct_addresses = 4;
+  repeated string relay_urls = 5;
+  Failure error = 6;
+}
+
+enum DesktopPairingState {
+  DESKTOP_PAIRING_STATE_UNSPECIFIED = 0;
+  DESKTOP_PAIRING_STATE_SHOWING = 1;
+  DESKTOP_PAIRING_STATE_PAIRED = 2;
+  DESKTOP_PAIRING_STATE_CANCELLED = 3;
+  DESKTOP_PAIRING_STATE_EXPIRED = 4;
+  DESKTOP_PAIRING_STATE_FAILED = 5;
+}
+
+// Returned only to an authorized owner of this explicit flow. Never general session data.
+message DesktopPairingSnapshot {
+  HostIdentity identity = 1;
+  string id = 2;
+  uint64 revision = 3;
+  DeviceRole role = 4;
+  DesktopPairingState state = 5;
+  // Secret, SHOWING only. No normal logging of payload, pairing codes or relay credentials.
+  optional string payload = 6;
+  optional int64 expires_at_ms = 7;
+  optional string device_id = 8;
+  optional string device_name = 9;
+  optional string device_model = 10;
+  Failure error = 11;
+}
+
+// Owner only, every operation requires the epoch. A manager (desktop or host-cli) takes a
+// lease before an upgrade or restart: the Host closes admission to new execution and, idle
+// (or the caller explicitly chose to cancel running work), grants it for 30 s. Commit makes
+// the Host shut itself down and is irreversible; an uncommitted lease expires or is cancelled
+// and admission reopens. A lease from another run or an earlier grant stops nothing.
+message DesktopMaintenanceRequest {
+  oneof operation {
+    DesktopPrepareShutdown prepare_shutdown = 1;
+    DesktopCancelMaintenance cancel_maintenance = 2;
+    DesktopCommitShutdown commit_shutdown = 3;
+    // Like commit_shutdown, but the Host exits so its service manager starts it again. Only a
+    // supervised Host accepts it (failure code not_supervised, lease kept); a foreground
+    // `serve` has nobody to start it again.
+    DesktopCommitShutdown commit_restart = 4;
+  }
+}
+
+// Owner only. The Host's own OS service registration; a Host not run under a service manager
+// (a foreground `serve`) fails every operation with not_supervised. Both answer with
+// DesktopAutoStart, the value now in force. Setting requires the epoch.
+message DesktopServiceRequest {
+  oneof operation {
+    DesktopReadAutoStart read_auto_start = 1;
+    DesktopSetAutoStart set_auto_start = 2;
+  }
+}
+
+message DesktopReadAutoStart {}
+
+message DesktopSetAutoStart {
+  bool enabled = 1;
+}
+
+// Whether the service manager starts the Host at login.
+message DesktopAutoStart {
+  bool enabled = 1;
+}
+
+// Unset means the Host must be idle: running, queued or approval-pending work refuses the
+// lease. Cancelling running work is an explicit user choice, never an upgrade precheck.
+message DesktopPrepareShutdown {
+  bool cancel_running = 1;
+}
+
+message DesktopCancelMaintenance {
+  // Secret lease token; never logged.
+  string token = 1;
+}
+
+message DesktopCommitShutdown {
+  string token = 1;
+  string epoch = 2;
+  uint64 generation = 3;
+}
+
+// Staging belongs to the authenticated principal/epoch, never a client filesystem path.
+message DesktopAttachmentRequest {
+  oneof operation {
+    DesktopReadAttachmentCapabilities read_capabilities = 1;
+    AttachmentRequest.Put put = 2;
+    AttachmentRequest.Delete delete = 3;
+    DesktopAttachmentBegin begin = 4;
+  }
+}
+
+message DesktopReadAttachmentCapabilities {}
+
+message DesktopAttachmentUploadResult {
+  string attachment_id = 1;
+  uint64 next_offset = 2;
+  // Presence means fully validated, complete upload. ID/bytes must match response.
+  Photo photo = 3;
+}
+
+enum DesktopDirectoryClass {
+  DESKTOP_DIRECTORY_CLASS_UNSPECIFIED = 0;
+  DESKTOP_DIRECTORY_CLASS_PROJECT = 1;
+  DESKTOP_DIRECTORY_CLASS_DOCUMENTS = 2;
+  DESKTOP_DIRECTORY_CLASS_TEMPORARY = 3;
+  DESKTOP_DIRECTORY_CLASS_OTHER = 4;
+}
+
+// Facts from Host, not client filesystem guesses. No environment path roots are exposed.
+// Terminal location/capability describes the Host machine, never the client's terminal.
+message DesktopSessionPresentation {
+  SessionKind kind = 1;
+  DesktopNoticeLocation location = 2;
+  optional int64 live_since_ms = 3;
+  ProjectAvailability cwd_availability = 4;
+  DesktopDirectoryClass directory_class = 5;
+  bool host_terminal_available = 6;
+  bool started = 7;
+  bool closed = 8;
+  bool ended = 9;
+  bool elsewhere = 10;
+  bool forked = 11;
+  bool fork_offer = 12;
+  bool replying = 13;
+}
+
+// Explicit staging initialization: Put with an empty chunk remains invalid.
+message DesktopAttachmentBegin {
+  string upload_id = 1;
+  string media_type = 2;
+  uint64 bytes = 3;
+  string sha256 = 4;
+}
+message DesktopResourceTransfer {
+  oneof operation {
+    DesktopPrepareTransfer prepare = 1;
+    DesktopCancelTransfer cancel = 2;
+  }
+}
+message DesktopPrepareTransfer {
+  string transfer_id = 1;
+  uint64 offset = 2;
+  uint64 length = 3;
+  oneof resource {
+    DesktopTransferUpload upload = 4;
+    DesktopReadImage image = 5;
+  }
+}
+message DesktopTransferUpload {
+  string upload_id = 1;
+  string media_type = 2;
+  uint64 total_bytes = 3;
+  bytes sha256 = 4;
+}
+message DesktopCancelTransfer {
+  string transfer_id = 1;
+}

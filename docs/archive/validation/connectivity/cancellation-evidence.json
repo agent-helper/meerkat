@@ -1,0 +1,311 @@
+{
+  "date": "2026-11-07",
+  "ffi_patch_sha256": "6ee284224ba1cdf3a002e5fc64ed9c3a5eb35f2b359010eb82de897ab81d37e4",
+  "scope": "explicit FFI cancellation then unique owner scope drop; not interrupted graceful close",
+  "observations": {
+    "macos": [
+      {
+        "cancel_ms": 0.577083,
+        "case": "dial",
+        "released_ms": 8.718042,
+        "repeat": 1,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.157333,
+        "case": "read",
+        "released_ms": 9.229583,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.193625,
+        "case": "write",
+        "released_ms": 9.346333,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.368667,
+        "case": "dial",
+        "released_ms": 7.371375,
+        "repeat": 2,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.641416,
+        "case": "read",
+        "released_ms": 9.747583,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.346875,
+        "case": "write",
+        "released_ms": 7.999292,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.241584,
+        "case": "dial",
+        "released_ms": 7.25075,
+        "repeat": 3,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.198334,
+        "case": "read",
+        "released_ms": 9.809,
+        "repeat": 3,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.522041,
+        "case": "write",
+        "released_ms": 9.378916,
+        "repeat": 3,
+        "socket_count": 4
+      }
+    ],
+    "iphone": [
+      {
+        "cancel_ms": 4.892833,
+        "case": "dial",
+        "released_ms": 13.522583,
+        "repeat": 1,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.133125,
+        "case": "read",
+        "released_ms": 7.1925,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.441083,
+        "case": "write",
+        "released_ms": 10.463583,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.336709,
+        "case": "dial",
+        "released_ms": 7.239792,
+        "repeat": 2,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.16225,
+        "case": "read",
+        "released_ms": 7.516041,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.363292,
+        "case": "write",
+        "released_ms": 9.045292,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.251875,
+        "case": "dial",
+        "released_ms": 5.93275,
+        "repeat": 3,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.096833,
+        "case": "read",
+        "released_ms": 7.287541,
+        "repeat": 3,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.267875,
+        "case": "write",
+        "released_ms": 9.108042,
+        "repeat": 3,
+        "socket_count": 4
+      }
+    ]
+  },
+  "rust_ffi_tests": {
+    "passed": 32,
+    "failed": 0
+  },
+  "initial_observations": {
+    "macos": [
+      {
+        "cancel_ms": 0.359291,
+        "case": "dial",
+        "released_ms": 6.834958,
+        "repeat": 1,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.195084,
+        "case": "read",
+        "released_ms": 8.131459,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.373583,
+        "case": "write",
+        "released_ms": 11.947333,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.395792,
+        "case": "dial",
+        "released_ms": 7.015958,
+        "repeat": 2,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.266,
+        "case": "read",
+        "released_ms": 7.694083,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.214542,
+        "case": "write",
+        "released_ms": 8.77775,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.362083,
+        "case": "dial",
+        "released_ms": 7.316417,
+        "repeat": 3,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.301583,
+        "case": "read",
+        "released_ms": 9.00875,
+        "repeat": 3,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.218292,
+        "case": "write",
+        "released_ms": 8.135,
+        "repeat": 3,
+        "socket_count": 4
+      }
+    ],
+    "iphone": [
+      {
+        "cancel_ms": 2.206958,
+        "case": "dial",
+        "released_ms": 9.324167,
+        "repeat": 1,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.107959,
+        "case": "read",
+        "released_ms": 7.187417,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.442083,
+        "case": "write",
+        "released_ms": 11.390375,
+        "repeat": 1,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.408541,
+        "case": "dial",
+        "released_ms": 7.258208,
+        "repeat": 2,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.080709,
+        "case": "read",
+        "released_ms": 7.169667,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.441458,
+        "case": "write",
+        "released_ms": 13.504167,
+        "repeat": 2,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.310417,
+        "case": "dial",
+        "released_ms": 7.027834,
+        "repeat": 3,
+        "socket_count": 2
+      },
+      {
+        "cancel_ms": 0.08025,
+        "case": "read",
+        "released_ms": 7.104417,
+        "repeat": 3,
+        "socket_count": 4
+      },
+      {
+        "cancel_ms": 0.458,
+        "case": "write",
+        "released_ms": 12.077291,
+        "repeat": 3,
+        "socket_count": 4
+      }
+    ]
+  },
+  "failure_injection_macos": [
+    {
+      "case": "dial",
+      "exit": 0,
+      "stdout": "PASS failure-cleanup kind=dial tasks=0 rebind_ms=7.176833 elapsed_ms=141.725625 original_error=Error Domain=injected oracle failure Code=1 \"(null)\"",
+      "stderr": ""
+    },
+    {
+      "case": "write",
+      "exit": 0,
+      "stdout": "PASS failure-cleanup kind=write tasks=0 rebind_ms=8.309583 elapsed_ms=354.298875 original_error=Error Domain=injected oracle failure Code=1 \"(null)\"",
+      "stderr": ""
+    },
+    {
+      "case": "background",
+      "exit": 0,
+      "stdout": "PASS failure-cleanup kind=background tasks=0 rebind_ms=8.405708 elapsed_ms=2166.9649170000002 original_error=Error Domain=background cancellation failed Code=1 \"(null)\"",
+      "stderr": ""
+    }
+  ],
+  "iphone_scene_phase_events": [
+    "LIFECYCLE_READY generation=1 time=2026-11-07T09:10:20Z",
+    "LIFECYCLE_BACKGROUND generation=1 time=2026-11-07T09:11:18Z",
+    "PASS lifecycle cancel_ms=2.13175 released_ms=13.335708 sockets=4 peer_stop=1 topology=iphone-loopback generation=1 time=2026-11-07T09:11:18Z",
+    "LIFECYCLE_READY generation=2 time=2026-11-07T09:11:32Z",
+    "LIFECYCLE_BACKGROUND generation=2 time=2026-11-07T09:11:36Z",
+    "PASS lifecycle cancel_ms=2.0445 released_ms=20.160792 sockets=4 peer_stop=1 topology=iphone-loopback generation=2 time=2026-11-07T09:11:36Z",
+    "LIFECYCLE_READY generation=3 time=2026-11-07T09:11:51Z",
+    "LIFECYCLE_BACKGROUND generation=3 time=2026-11-07T09:11:54Z",
+    "PASS lifecycle cancel_ms=0.552084 released_ms=15.600875 sockets=4 peer_stop=1 topology=iphone-loopback generation=3 time=2026-11-07T09:11:54Z",
+    "LIFECYCLE_READY generation=4 time=2026-11-07T09:12:08Z"
+  ],
+  "failure_injection_iphone": {
+    "dial": "PASS failure-cleanup kind=dial tasks=0 rebind_ms=6.322666 elapsed_ms=156.528708 original_error=Error Domain=injected oracle failure Code=1 \"(null)\"",
+    "write": "PASS failure-cleanup kind=write tasks=0 rebind_ms=6.431375 elapsed_ms=399.955958 original_error=Error Domain=injected oracle failure Code=1 \"(null)\"",
+    "background": "PASS failure-cleanup kind=background tasks=0 rebind_ms=6.973791 elapsed_ms=2107.453583 original_error=Error Domain=background cancellation failed Code=1 \"(null)\""
+  },
+  "cleanup": "all probe-owned tasks joined on tested paths; no WAN test services started in this follow-up"
+}

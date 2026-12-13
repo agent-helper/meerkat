@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="366" viewBox="0 0 960 366" role="img" aria-labelledby="title description">
+  <title id="title">Meerkat Communication Architecture</title>
+  <desc id="description">Desktop App and Mobile App act as control clients. Meerkat Host manages sessions and device authorization, and runs coding agents. Desktop App communicates with the local Host over IPC. Both clients can connect directly to remote Hosts via QUIC/UDP or through an optional relay over WSS.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 9 10" refX="8" refY="5" markerWidth="9" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M2 1 8 5 2 9" fill="none" stroke="#526673" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="960" height="366" rx="18" fill="#fff"/>
+
+  <g fill="none" stroke="#526673" stroke-width="1.6" stroke-linecap="round" marker-start="url(#arrow)" marker-end="url(#arrow)">
+    <path d="M266 117 C175 153 232 250 365 278"/>
+    <path d="M385 117 C407 164 409 222 424 278"/>
+    <path d="M538 117 C552 170 529 231 501 278"/>
+    <g stroke-dasharray="5 6">
+      <path d="M387 47 C494 8 882 13 885 160"/>
+      <path id="mobile-relay" d="M686 88 C748 88 790 117 805 160"/>
+      <path d="M836 239 C802 296 687 319 614 319"/>
+    </g>
+  </g>
+
+  <g fill="#18252d" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="19">
+    <text x="30" y="83" font-size="22" font-weight="600">Clients</text>
+    <text x="30" y="315" font-size="22" font-weight="600">Execution</text>
+
+    <rect x="240" y="54" width="200" height="56" rx="14" fill="#dbeeff"/>
+    <g transform="translate(265 71)" fill="none" stroke="#18252d" stroke-width="1.6" stroke-linecap="round">
+      <rect x="2" y="3" width="20" height="14" rx="2"/>
+      <path d="M12 17v4m-4 0h8"/>
+    </g>
+    <text x="299" y="89" font-weight="600">Desktop App</text>
+
+    <rect x="480" y="54" width="199" height="56" rx="14" fill="#dbeeff"/>
+    <g transform="translate(514 70)" fill="none" stroke="#18252d" stroke-width="1.6" stroke-linecap="round">
+      <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+      <path d="M11 18h2"/>
+    </g>
+    <text x="544" y="89" font-weight="600">Mobile App</text>
+
+    <g text-anchor="middle">
+      <text x="156" y="183" font-weight="600">Local IPC</text>
+      <text x="156" y="208" font-size="17">Desktop only</text>
+      <text x="474" y="186" font-weight="600">Direct P2P</text>
+      <text x="474" y="211" font-size="17">QUIC / UDP</text>
+
+      <rect x="741" y="167" width="192" height="65" rx="14" fill="#fce9d9"/>
+      <text x="837" y="192" font-weight="600">Optional Relay</text>
+      <text x="837" y="216" font-size="17">WSS · Ciphertext</text>
+
+      <rect x="320" y="285" width="287" height="66" rx="14" fill="#dff2e5"/>
+      <text x="463.5" y="311" font-weight="600">Meerkat Host</text>
+      <text x="463.5" y="336" font-size="17">Runs coding agents</text>
+    </g>
+  </g>
+</svg>

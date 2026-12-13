@@ -1,0 +1,16 @@
+.DS_Store
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+
+MeerkatKit/.build/
+MeerkatKit/.swiftpm/
+Config/Local.xcconfig
+

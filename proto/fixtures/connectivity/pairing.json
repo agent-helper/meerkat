@@ -1,0 +1,767 @@
+{
+  "purpose": "Public cross-language vectors; synthetic invitation, no private key retained. Parse success does not grant trust.",
+  "normalization": {
+    "dns": "ASCII lowercase and remove one terminal dot",
+    "ip": "canonical unbracketed IP literal",
+    "duplicateComparison": "after host/IP and HTTPS URL normalization",
+    "explicitPort443": 443
+  },
+  "cases": [
+    {
+      "name": "valid-normalized-hosts-explicit-443",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": true
+    },
+    {
+      "name": "valid-uint64-max-revision-zero-expiry",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"18446744073709551615\",\"signature\":\"5k6Sv_v5OtM0I3rjStFYtiBbROAYNTe-230j1YXR8LhJgUz9Eg368AUpE23sfoHAy3OspChcFjpvmOq9aT-Ymg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"owner\",\"expiresUnixMs\":\"0\"}",
+      "accept": true
+    },
+    {
+      "name": "unexpected-version",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-binding",
+      "json": "{\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-addresses",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-relays",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-invitation",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-hostName",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-role",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "missing-expiresUnixMs",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\"}",
+      "accept": false
+    },
+    {
+      "name": "unknown-root",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\",\"unexpected\":true}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-root",
+      "json": "{\"role\":\"controller\",\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "unknown-binding",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\",\"unexpected\":true},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-binding",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "unknown-address",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443,\"unexpected\":true},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-address",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-overflow",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"18446744073709551616\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-leading-zero",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"01\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-plus",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"+1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-negative",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"-1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-number",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":1,\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-float",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1.0\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-empty",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-overflow",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551616\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-leading-zero",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"01\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-plus",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"+1\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-negative",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"-1\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-number",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":1}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-float",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"1.0\"}",
+      "accept": false
+    },
+    {
+      "name": "expiresUnixMs-empty",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"\"}",
+      "accept": false
+    },
+    {
+      "name": "revision-zero",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"0\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "publicKey-short",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "publicKey-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "endpointId-short",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "endpointId-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "signature-short",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "signature-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "bad-signature",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "invitation-short",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "invitation-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "base64-padding",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "hostId-too-long",
+      "json": "{\"binding\":{\"hostId\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "name-too-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐狐\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "port-zero",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":0},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "port-overflow",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":65536},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "port-fraction",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443.0},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "port-string",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":\"443\"},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "port-negative",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":-1},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-credentials",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"user@host.example\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-scheme",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"https://host.example\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-path",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"host.example/path\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-space",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"host example\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-unicode",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"狐.example\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-underscore",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"host_name\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-hyphen",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"-host.example\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-brackets",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"[::1]\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "host-too-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-normalized-dns",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"host.example\",\"port\":443}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-normalized-ipv6",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"2001:0db8::1\",\"port\":443},{\"host\":\"2001:db8::1\",\"port\":443}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "addresses-over-limit",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"h0.example\",\"port\":443},{\"host\":\"h1.example\",\"port\":443},{\"host\":\"h2.example\",\"port\":443},{\"host\":\"h3.example\",\"port\":443},{\"host\":\"h4.example\",\"port\":443},{\"host\":\"h5.example\",\"port\":443},{\"host\":\"h6.example\",\"port\":443},{\"host\":\"h7.example\",\"port\":443},{\"host\":\"h8.example\",\"port\":443}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-http",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"http://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-credentials",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://user:pass@relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-path",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/path\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-query",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/?a=1\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-fragment",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/#x\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-too-long",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relays-over-limit",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://r0.example/\",\"https://r1.example/\",\"https://r2.example/\",\"https://r3.example/\",\"https://r4.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "duplicate-relay",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://RELAY.example:443/\",\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "unknown-role",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"admin\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "version-fraction",
+      "json": "{\"v\":2.0,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "version-string",
+      "json": "{\"v\":\"2\",\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "payload-over-limit",
+      "json": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 {\"binding\": {\"hostId\": \"fixture-host-\\u72d0\\u7374\", \"publicKey\": \"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\", \"endpointId\": \"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\", \"revision\": \"1\", \"signature\": \"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"}, \"addresses\": [{\"host\": \"HOST.Example.\", \"port\": 443}, {\"host\": \"2001:0db8:0:0::1\", \"port\": 443}, {\"host\": \"192.0.2.1\", \"port\": 47616}], \"relays\": [\"https://relay.example/\"], \"invitation\": \"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\", \"hostName\": \"Fixture \\u72d0\\u7374\", \"role\": \"controller\", \"expiresUnixMs\": \"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-raw-nonroot-/./",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/./\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-raw-nonroot-/foo/..",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/foo/..\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "relay-raw-nonroot-//",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example//\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"Fixture 狐獴\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": false
+    },
+    {
+      "name": "valid-field-limits",
+      "json": "{\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"addresses\":[{\"host\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"port\":65535},{\"host\":\"h0.example\",\"port\":1},{\"host\":\"h1.example\",\"port\":1},{\"host\":\"h2.example\",\"port\":1},{\"host\":\"h3.example\",\"port\":1},{\"host\":\"h4.example\",\"port\":1},{\"host\":\"h5.example\",\"port\":1},{\"host\":\"h6.example\",\"port\":1}],\"relays\":[\"https://r0.example/\",\"https://r1.example/\",\"https://r2.example/\",\"https://r3.example/\"],\"invitation\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"hostName\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"role\":\"controller\",\"expiresUnixMs\":\"18446744073709551615\"}",
+      "accept": true
+    }
+  ],
+  "publicRecord": {
+    "v": 2,
+    "binding": {
+      "hostId": "fixture-host-狐獴",
+      "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+      "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+      "revision": "1",
+      "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+    },
+    "minimumRevision": "1",
+    "addresses": [
+      {
+        "host": "HOST.Example.",
+        "port": 443
+      },
+      {
+        "host": "2001:0db8:0:0::1",
+        "port": 443
+      },
+      {
+        "host": "192.0.2.1",
+        "port": 47616
+      }
+    ],
+    "relays": [
+      "https://relay.example/"
+    ]
+  },
+  "recordCases": [
+    {
+      "name": "valid-public-record",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": true
+    },
+    {
+      "name": "valid-max-record",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"18446744073709551615\",\"signature\":\"5k6Sv_v5OtM0I3rjStFYtiBbROAYNTe-230j1YXR8LhJgUz9Eg368AUpE23sfoHAy3OspChcFjpvmOq9aT-Ymg\"},\"minimumRevision\":\"18446744073709551615\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": true
+    },
+    {
+      "name": "minimum-revision-0",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"0\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "minimum-revision-01",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"01\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "minimum-revision-+1",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"+1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "minimum-revision-18446744073709551616",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"18446744073709551616\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "minimum-revision-1",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":1,\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "minimum-revision-2",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"2\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "record-unknown-root",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"],\"unexpected\":true}",
+      "accept": false
+    },
+    {
+      "name": "record-duplicate-root",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "record-unknown-binding",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\",\"unexpected\":true},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "record-duplicate-binding",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "record-unknown-address",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"port\":443,\"unexpected\":true},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    },
+    {
+      "name": "record-duplicate-address",
+      "json": "{\"v\":2,\"binding\":{\"hostId\":\"fixture-host-狐獴\",\"publicKey\":\"BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM\",\"endpointId\":\"gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q\",\"revision\":\"1\",\"signature\":\"7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg\"},\"minimumRevision\":\"1\",\"addresses\":[{\"host\":\"HOST.Example.\",\"host\":\"HOST.Example.\",\"port\":443},{\"host\":\"2001:0db8:0:0::1\",\"port\":443},{\"host\":\"192.0.2.1\",\"port\":47616}],\"relays\":[\"https://relay.example/\"]}",
+      "accept": false
+    }
+  ],
+  "revisionPolicy": "minimumRevision equals stored binding revision; updates retain HostId and business public key; reject lower revision; equal revision retains EndpointId; only a newer signed binding can rotate EndpointId.",
+  "bindingUpdates": [
+    {
+      "name": "same-pin-same-revision",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "1",
+        "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+      },
+      "accept": true
+    },
+    {
+      "name": "higher-revision-endpoint-rotation",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        "revision": "2",
+        "signature": "k9sGvRuRTJKhJbZkBezvWzLZc8dakj8jK4XCsfMnUcNbrbO154DvvlQmJXNhQtjaWDTLHzzS0oyy92Cu6NAN8Q"
+      },
+      "accept": true
+    },
+    {
+      "name": "equal-revision-endpoint-rotation",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        "revision": "1",
+        "signature": "cXnvAr0DBZI1V0OwRDXKrG4z1McbPMgrrwbJXMGxRolIleC5wDmbp39nT4pQa2Q1Q5Ky4soRzoCjcSDX6CEgfg"
+      },
+      "accept": false
+    },
+    {
+      "name": "different-host-valid-signature",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "another-host",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "2",
+        "signature": "JYGOF-58kzOR_W8CRWjxxunos1cRprfmP2a56-PbwO6xWvdwmSz0B2gKEtRUkoTknfys0yBgcHvI9WYssQG4bw"
+      },
+      "accept": false
+    },
+    {
+      "name": "maximum-revision",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "18446744073709551615",
+        "signature": "5k6Sv_v5OtM0I3rjStFYtiBbROAYNTe-230j1YXR8LhJgUz9Eg368AUpE23sfoHAy3OspChcFjpvmOq9aT-Ymg"
+      },
+      "accept": true
+    },
+    {
+      "name": "revision-rollback",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "18446744073709551615",
+          "signature": "5k6Sv_v5OtM0I3rjStFYtiBbROAYNTe-230j1YXR8LhJgUz9Eg368AUpE23sfoHAy3OspChcFjpvmOq9aT-Ymg"
+        },
+        "minimumRevision": "18446744073709551615",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "1",
+        "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+      },
+      "accept": false
+    },
+    {
+      "name": "different-business-key-valid-signature",
+      "currentRecord": {
+        "v": 2,
+        "binding": {
+          "hostId": "fixture-host-狐獴",
+          "publicKey": "BE7ZoaxncjkASnc0FLqGzdwTk1RhoQfiJ8gmUrw0_FPbBOcSQiHONx99vFd1bEWx-0uCu7UtcvCn_1iTvB6m6iM",
+          "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+          "revision": "1",
+          "signature": "7B0Tec3a2mKmfh7tc4-PBs8Sg01WK_eZWoV3y3LMMBS01D1Yv9TG_GRLXNevHAjpYc-vl4_is0F9XoB02-Mllg"
+        },
+        "minimumRevision": "1",
+        "addresses": [
+          {
+            "host": "HOST.Example.",
+            "port": 443
+          },
+          {
+            "host": "2001:0db8:0:0::1",
+            "port": 443
+          },
+          {
+            "host": "192.0.2.1",
+            "port": 47616
+          }
+        ],
+        "relays": [
+          "https://relay.example/"
+        ]
+      },
+      "candidateBinding": {
+        "hostId": "fixture-host-狐獴",
+        "publicKey": "BKPbbxHvWwZ8Mbp6a0WBviqbnL2eOkrynWOhIZOZ1rQCAiejHNiaS114crX09DW234UEqsVzX3OuHzYVFpLH0O0",
+        "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+        "revision": "2",
+        "signature": "9epCoOs4tUO4sBRSDHCG8J82ejxKehQjsfxdqOOXmicPq_jEIoOz96tPsP7Xgiyx7zlzKxYPLWBhUnz46DxAZA"
+      },
+      "accept": false
+    }
+  ]
+}

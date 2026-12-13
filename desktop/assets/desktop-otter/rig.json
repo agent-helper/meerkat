@@ -1,0 +1,28 @@
+{
+  "shell_smash": {
+    "frames": 24,
+    "fps": 30,
+    "cycle_ms": 800,
+    "grip": "horizontal",
+    "strikes_per_cycle": 5,
+    "strikes_hz": 6.25,
+    "impact_frames": [
+      0,
+      4,
+      8,
+      13,
+      17
+    ],
+    "action_box": {
+      "x0": 44,
+      "x1": 207,
+      "y1": 161
+    }
+  },
+  "sleep_drift": {
+    "frames": 24,
+    "fps": 10,
+    "cycle_ms": 2400,
+    "fixed_water_outline": true
+  }
+}

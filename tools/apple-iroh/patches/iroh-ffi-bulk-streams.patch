@@ -1,0 +1,459 @@
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -204,9 +204,50 @@
+     Arc::new(N0DisableRelayPreset)
+ }
+ 
++/// Optional QUIC transport overrides, applied before binding/connecting.
++/// Absent fields retain the pinned core defaults. Stream counts are QUIC-safe u32.
++#[derive(Debug, Default, uniffi::Record)]
++pub struct EndpointTransportOptions {
++    #[uniffi(default = None)]
++    pub max_concurrent_bidi: Option<u32>,
++    #[uniffi(default = None)]
++    pub max_concurrent_uni: Option<u32>,
++    #[uniffi(default = None)]
++    pub stream_receive_window: Option<u64>,
++    #[uniffi(default = None)]
++    pub receive_window: Option<u64>,
++    #[uniffi(default = None)]
++    pub send_window: Option<u64>,
++}
++
++impl EndpointTransportOptions {
++    fn build(self) -> Result<endpoint::QuicTransportConfig, IrohError> {
++        let mut builder = endpoint::QuicTransportConfig::builder();
++        if let Some(value) = self.max_concurrent_bidi {
++            builder = builder.max_concurrent_bidi_streams(value.into());
++        }
++        if let Some(value) = self.max_concurrent_uni {
++            builder = builder.max_concurrent_uni_streams(value.into());
++        }
++        if let Some(value) = self.stream_receive_window {
++            builder = builder.stream_receive_window(endpoint::VarInt::from_u64(value)?);
++        }
++        if let Some(value) = self.receive_window {
++            builder = builder.receive_window(endpoint::VarInt::from_u64(value)?);
++        }
++        if let Some(value) = self.send_window {
++            builder = builder.send_window(value);
++        }
++        Ok(builder.build())
++    }
++}
++
+ /// Options passed to [`Endpoint::bind`].
+ #[derive(derive_more::Debug, Default, uniffi::Record)]
+ pub struct EndpointOptions {
++    /// Optional transport limits; absent preserves the upstream preset configuration.
++    #[uniffi(default = None)]
++    pub transport: Option<EndpointTransportOptions>,
+     /// Preset that configures the endpoint builder. Defaults to [`preset_n0`].
+     /// Implement the [`Preset`] trait in your language for full control.
+     #[debug(skip)]
+@@ -335,7 +376,11 @@
+     }
+ }
+ fn operation_cancelled() -> IrohError {
+-    anyhow::anyhow!("operation cancelled").into()
++    IrohError::new(
++        crate::IrohErrorKind::Cancelled,
++        "operation cancelled",
++        "operation cancelled",
++    )
+ }
+ 
+ /// An iroh endpoint.
+@@ -398,6 +443,11 @@
+         }
+ 
+         let builder = wrapper.take_inner()?;
++        let builder = if let Some(transport) = options.transport {
++            builder.transport_config(transport.build()?)
++        } else {
++            builder
++        };
+         let builder = if options.disable_port_mapping {
+             builder.portmapper_config(iroh::endpoint::PortmapperConfig::Disabled)
+         } else {
+@@ -707,6 +757,23 @@
+         })
+     }
+ 
++    /// Open a bidirectional stream, cancellable while waiting for peer credit.
++    /// Dropping the pending open never closes this connection or another stream.
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn open_bi_cancellable(
++        &self,
++        cancel: &CancellationHandle,
++    ) -> Result<BiStream, IrohError> {
++        let (send, recv) = tokio::select! { biased;
++            _ = cancel.cancelled() => return Err(operation_cancelled()),
++            result = self.inner.open_bi() => result?,
++        };
++        Ok(BiStream {
++            send: SendStream::new(send),
++            recv: RecvStream::new(recv),
++        })
++    }
++
+     /// Accept the next incoming bidirectional stream.
+     #[uniffi::method(async_runtime = "tokio")]
+     pub async fn accept_bi(&self) -> Result<BiStream, IrohError> {
+@@ -1003,6 +1070,39 @@
+         let len = res.unwrap_or(0);
+         buf.truncate(len);
+         Ok(buf)
++    }
++
++    /// Read 1..=64 KiB, returning empty only on clean FIN, and throwing on reset.
++    /// Cancels both mutex admission and reading; an admitted cancelled read sends
++    /// STOP_SENDING for this stream only. Abandon this receive half after cancellation.
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn read_cancellable(
++        &self,
++        size_limit: u32,
++        cancel: &CancellationHandle,
++    ) -> Result<Vec<u8>, IrohError> {
++        if !(1..=65_536).contains(&size_limit) {
++            return Err(IrohError::invalid_input("read size must be 1..=65536"));
++        }
++        let mut stream = tokio::select! { biased;
++            _ = cancel.cancelled() => return Err(operation_cancelled()),
++            stream = self.0.lock() => stream,
++        };
++        let mut buf = vec![0; size_limit as usize];
++        let result = tokio::select! { biased;
++            _ = cancel.cancelled() => None,
++            result = stream.read(&mut buf) => Some(result),
++        };
++        match result {
++            Some(result) => {
++                buf.truncate(result?.unwrap_or(0));
++                Ok(buf)
++            }
++            None => {
++                let _ = stream.stop(1u32.into());
++                Err(operation_cancelled())
++            }
++        }
+     }
+ 
+     /// Read exactly `size` bytes, erroring if the stream ends early.
+@@ -1855,3 +1955,7 @@
+         }
+     }
+ }
++
++#[cfg(test)]
++#[path = "bulk_tests.rs"]
++mod bulk_tests;
+--- a/src/error.rs
++++ b/src/error.rs
+@@ -32,6 +32,8 @@
+     Closed,
+     /// Operation timed out.
+     Timeout,
++    /// Explicit operation token cancellation.
++    Cancelled,
+     /// Unclassified internal error.
+     Internal,
+ }
+--- /dev/null
++++ b/src/bulk_tests.rs
+@@ -0,0 +1,295 @@
++use super::*;
++use crate::IrohErrorKind;
++use std::{future::Future, time::Duration};
++
++const ALPN: &[u8] = b"meerkat-bulk-ffi/1";
++fn caps() -> EndpointTransportOptions {
++    EndpointTransportOptions {
++        max_concurrent_bidi: Some(5),
++        max_concurrent_uni: Some(0),
++        stream_receive_window: Some(1_048_576),
++        receive_window: Some(8_388_608),
++        send_window: Some(8_388_608),
++    }
++}
++async fn endpoint_with(transport: EndpointTransportOptions) -> Endpoint {
++    Endpoint::bind(EndpointOptions {
++        preset: Some(preset_minimal()),
++        bind_addr: Some("127.0.0.1:0".into()),
++        single_bind: true,
++        system_dns_only: true,
++        disable_port_mapping: true,
++        alpns: Some(vec![ALPN.to_vec()]),
++        transport: Some(transport),
++        ..Default::default()
++    })
++    .await
++    .unwrap()
++}
++async fn pair() -> (Endpoint, Endpoint, Connection, Connection) {
++    pair_with(caps(), caps()).await
++}
++async fn pair_with(
++    host_caps: EndpointTransportOptions,
++    client_caps: EndpointTransportOptions,
++) -> (Endpoint, Endpoint, Connection, Connection) {
++    let host = endpoint_with(host_caps).await;
++    let client = endpoint_with(client_caps).await;
++    let addr = host.addr();
++    let (server, remote) = tokio::join!(
++        async { host.inner.accept().await.unwrap().await.unwrap() },
++        client.connect(&addr, ALPN)
++    );
++    (host, client, Connection::wrap(server), remote.unwrap())
++}
++async fn stream(server: &Connection, remote: &Connection) -> (BiStream, BiStream) {
++    let s = remote
++        .open_bi_cancellable(&CancellationHandle::new())
++        .await
++        .unwrap();
++    s.send.write_all(b"x").await.unwrap();
++    let p = server.accept_bi().await.unwrap();
++    assert_eq!(p.recv.read_exact(1).await.unwrap(), b"x");
++    (s, p)
++}
++
++#[tokio::test]
++async fn read_some_distinguishes_clean_fin_trailing_and_reset() {
++    let (_h, _c, server, remote) = pair().await;
++    let cancel = CancellationHandle::new();
++    for trailing in [false, true] {
++        let (s, p) = stream(&server, &remote).await;
++        p.send.write_all(b"result").await.unwrap();
++        if trailing {
++            p.send.write_all(b"!").await.unwrap();
++        }
++        p.send.finish().await.unwrap();
++        assert_eq!(
++            s.recv.read_exact_cancellable(6, &cancel).await.unwrap(),
++            b"result"
++        );
++        let end = s.recv.read_cancellable(1, &cancel).await.unwrap();
++        assert_eq!(end, if trailing { b"!".to_vec() } else { vec![] });
++    }
++    let (s, p) = stream(&server, &remote).await;
++    p.send.reset(42).await.unwrap();
++    assert_eq!(
++        s.recv
++            .read_cancellable(1, &cancel)
++            .await
++            .unwrap_err()
++            .kind(),
++        IrohErrorKind::Stream
++    );
++    for limit in [0, 65_537] {
++        assert_eq!(
++            s.recv
++                .read_cancellable(limit, &cancel)
++                .await
++                .unwrap_err()
++                .kind(),
++            IrohErrorKind::InvalidInput
++        );
++    }
++    remote.close(0, &[]).unwrap();
++}
++
++#[tokio::test]
++async fn read_some_cancels_mutex_waiter_and_owner_independently() {
++    let (_h, _c, server, remote) = pair().await;
++    let (s, p) = stream(&server, &remote).await;
++    let owner_cancel = CancellationHandle::new();
++    let waiter_cancel = CancellationHandle::new();
++    {
++        let owner = s.recv.read_cancellable(1, &owner_cancel);
++        tokio::pin!(owner);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(50), &mut owner)
++                .await
++                .is_err()
++        );
++        let waiter = s.recv.read_cancellable(1, &waiter_cancel);
++        tokio::pin!(waiter);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(50), &mut waiter)
++                .await
++                .is_err()
++        );
++        waiter_cancel.cancel();
++        assert_eq!(
++            tokio::time::timeout(Duration::from_secs(1), &mut waiter)
++                .await
++                .unwrap()
++                .unwrap_err()
++                .kind(),
++            IrohErrorKind::Cancelled
++        );
++        p.send.write_all(b"a").await.unwrap();
++        assert_eq!(
++            tokio::time::timeout(Duration::from_secs(1), &mut owner)
++                .await
++                .unwrap()
++                .unwrap(),
++            b"a"
++        );
++    }
++    {
++        let read = s.recv.read_cancellable(1, &owner_cancel);
++        tokio::pin!(read);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(50), &mut read)
++                .await
++                .is_err()
++        );
++        owner_cancel.cancel();
++        assert_eq!(
++            tokio::time::timeout(Duration::from_secs(1), &mut read)
++                .await
++                .unwrap()
++                .unwrap_err()
++                .kind(),
++            IrohErrorKind::Cancelled
++        );
++    }
++    assert_eq!(
++        tokio::time::timeout(Duration::from_secs(1), p.send.stopped())
++            .await
++            .unwrap()
++            .unwrap(),
++        Some(1)
++    );
++    assert_eq!(
++        tokio::time::timeout(Duration::from_secs(1), s.recv.stop(1))
++            .await
++            .unwrap()
++            .unwrap_err()
++            .kind(),
++        IrohErrorKind::Closed
++    ); // mutex released
++    let (control, peer) = stream(&server, &remote).await;
++    peer.send.write_all(b"ok").await.unwrap();
++    assert_eq!(control.recv.read_exact(2).await.unwrap(), b"ok");
++    remote.close(0, &[]).unwrap();
++}
++
++#[tokio::test]
++async fn builder_caps_exhaust_credit_and_cancel_open_without_closing_control() {
++    let (_h, _c, server, remote) = pair().await;
++    let mut streams = Vec::new();
++    for _ in 0..5 {
++        streams.push(stream(&server, &remote).await);
++    }
++    let cancel = CancellationHandle::new();
++    {
++        let open = remote.open_bi_cancellable(&cancel);
++        tokio::pin!(open);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(100), &mut open)
++                .await
++                .is_err()
++        );
++        cancel.cancel();
++        assert_eq!(
++            tokio::time::timeout(Duration::from_secs(1), &mut open)
++                .await
++                .unwrap()
++                .err()
++                .unwrap()
++                .kind(),
++            IrohErrorKind::Cancelled
++        );
++    }
++    assert!(
++        tokio::time::timeout(Duration::from_millis(100), remote.open_uni())
++            .await
++            .is_err()
++    );
++    streams[0].1.send.write_all(b"control").await.unwrap();
++    assert_eq!(streams[0].0.recv.read_exact(7).await.unwrap(), b"control");
++    remote.close(0, &[]).unwrap();
++}
++
++#[test]
++fn transport_rejects_unrepresentable_windows() {
++    for option in [
++        EndpointTransportOptions {
++            stream_receive_window: Some(1 << 62),
++            ..Default::default()
++        },
++        EndpointTransportOptions {
++            receive_window: Some(u64::MAX),
++            ..Default::default()
++        },
++    ] {
++        assert_eq!(
++            option.build().unwrap_err().kind(),
++            IrohErrorKind::InvalidInput
++        );
++    }
++    // Zero uni is valid, nil remains the core default.
++    caps().build().unwrap();
++    EndpointTransportOptions::default().build().unwrap();
++}
++
++#[tokio::test]
++async fn configured_send_window_backpressures_before_receiver_credit() {
++    let mut client_caps = caps();
++    client_caps.send_window = Some(32_768);
++    let (_h, _c, server, remote) = pair_with(caps(), client_caps).await;
++    let (s, p) = stream(&server, &remote).await;
++    // Receiver allows 1 MiB. Sender's smaller 32 KiB window must still block.
++    let data = vec![7; 65_536];
++    let cancel = CancellationHandle::new();
++    let writing = s.send.write_all_cancellable(&data, &cancel);
++    tokio::pin!(writing);
++    let first_poll =
++        std::future::poll_fn(|cx| std::task::Poll::Ready(writing.as_mut().poll(cx))).await;
++    assert!(
++        first_poll.is_pending(),
++        "send window admitted more than 32 KiB before any ACK"
++    );
++    let reading = p.recv.read_exact(65_536);
++    let (written, read) = tokio::time::timeout(Duration::from_secs(3), async {
++        tokio::join!(&mut writing, reading)
++    })
++    .await
++    .unwrap();
++    written.unwrap();
++    assert_eq!(read.unwrap(), data);
++    remote.close(0, &[]).unwrap();
++}
++
++#[tokio::test]
++async fn configured_receive_windows_hold_acknowledgement_until_consumed() {
++    // Each receiver field independently limits credit to 32 KiB. Losing either
++    // builder assignment makes the 64 KiB FIN fully acknowledged before reading.
++    for stream_window in [true, false] {
++        let mut host_caps = caps();
++        if stream_window {
++            host_caps.stream_receive_window = Some(32_768);
++        } else {
++            host_caps.receive_window = Some(32_768);
++        }
++        let (_h, _c, server, remote) = pair_with(host_caps, caps()).await;
++        let (s, p) = stream(&server, &remote).await;
++        let ack = async {
++            s.send.write_all(&vec![9; 65_536]).await.unwrap();
++            s.send.finish().await.unwrap();
++            s.send.stopped().await
++        };
++        tokio::pin!(ack);
++        assert!(
++            tokio::time::timeout(Duration::from_millis(150), &mut ack)
++                .await
++                .is_err()
++        );
++        let (read, acked) = tokio::time::timeout(Duration::from_secs(3), async {
++            tokio::join!(p.recv.read_exact(65_536), &mut ack)
++        })
++        .await
++        .unwrap();
++        assert_eq!(read.unwrap(), vec![9; 65_536]);
++        assert_eq!(acked.unwrap(), None);
++        remote.close(0, &[]).unwrap();
++    }
++}

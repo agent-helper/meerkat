@@ -1,0 +1,43 @@
+name: Connectivity CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connectivity-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  relay:
+    name: Test and build the Linux relay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: relay-linux-x64
+
+      - name: Test connectivity library and server
+        run: cargo test --locked -p meerkat-connectivity -p meerkat-connectivity-server
+
+      - name: Lint connectivity library and server
+        run: cargo clippy --locked -p meerkat-connectivity -p meerkat-connectivity-server --all-targets -- -D warnings
+
+      - name: Build the distributable relay
+        run: cargo build --locked -p meerkat-connectivity-server --profile relay

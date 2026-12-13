@@ -1,0 +1,11 @@
+{
+  "name": "meerkat",
+  "owner": { "name": "Meerkat" },
+  "plugins": [
+    {
+      "name": "meerkat-link",
+      "source": "./meerkat-link",
+      "description": "Reports when Claude Code sessions need you to the Meerkat desktop app. Observe-only."
+    }
+  ]
+}

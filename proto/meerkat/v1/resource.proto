@@ -1,0 +1,24 @@
+syntax = "proto3";
+package meerkat.v1;
+
+enum PeerTransferDirection {
+  PEER_TRANSFER_DIRECTION_UNSPECIFIED = 0;
+  PEER_TRANSFER_DIRECTION_UPLOAD = 1;
+  PEER_TRANSFER_DIRECTION_DOWNLOAD = 2;
+}
+
+// Opaque authorization issued on the authenticated control stream. The Host stores
+// device, connection, resource, range and expiry; IDs alone convey no authority.
+message PeerResourceGrant {
+  bytes grant = 1;
+  string transfer_id = 2;
+  string resource_id = 3;
+  uint64 offset = 4;
+  uint64 length = 5;
+  uint64 expires_unix_ms = 6;
+  string request_id = 7;
+  string epoch = 8;
+  PeerTransferDirection direction = 9;
+  bytes sha256 = 10;
+  uint64 total_bytes = 11;
+}

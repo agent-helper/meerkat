@@ -1,0 +1,7 @@
+// Default signing configuration (no personal Apple Developer Team ID committed).
+// To build for a physical device, copy Local.xcconfig.example to Local.xcconfig
+// and set DEVELOPMENT_TEAM (and PRODUCT_BUNDLE_IDENTIFIER if needed).
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.agent-meerkat.meerkat
+
+#include? "Local.xcconfig"

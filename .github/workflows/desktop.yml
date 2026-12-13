@@ -1,0 +1,175 @@
+name: Desktop CI
+
+# Manual only until the code and CI settle; then decide which pushes and PRs run it.
+on:
+  workflow_dispatch:
+    inputs:
+      full_windows:
+        description: Run the full Windows test suite and lint all test targets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            artifact: meerkat-macos-arm64
+          - name: Windows x64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact: meerkat-windows-x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.target }}
+
+      - name: Check formatting
+        if: runner.os == 'macOS'
+        run: cargo fmt --all --check
+
+      - name: Check documentation links and repository scripts
+        if: runner.os == 'macOS'
+        run: |
+          python3 scripts/check_doc_links.py
+          python3 -m unittest discover -s scripts/tests
+
+      - name: Test Windows platform behavior
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          FULL_WINDOWS: ${{ inputs.full_windows }}
+        run: |
+          packages=(-p meerkat -p meerkat-host -p meerkat-protocol -p meerkat-service-manager -p meerkat-client -p meerkat-host-cli -p process-guard)
+          targets=(
+            --test single_instance_process
+            --test local_ipc_windows --test link_windows --test windows_runtime
+            --test task_scheduler --test windows_platform
+            --test serve_windows --test windows
+          )
+          if [[ "$FULL_WINDOWS" == "true" ]]; then
+            packages+=(-p meerkat-presentation -p meerkat-release)
+            targets=()
+          fi
+          features=--features=meerkat-protocol/ipc,meerkat-host/test-support
+          cargo test --locked "${packages[@]}" "$features" "${targets[@]}"
+          # These tests write throwaway entries to the current user's Credential Manager.
+          cargo test --locked "${packages[@]}" "$features" --test credentials_windows -- --ignored
+
+      - name: Lint desktop and Host
+        shell: bash
+        env:
+          FULL_LINT: ${{ runner.os == 'macOS' || inputs.full_windows }}
+        run: |
+          targets=(--lib --bins)
+          if [[ "$FULL_LINT" == "true" ]]; then
+            targets=(--all-targets)
+          fi
+          cargo clippy -p meerkat -p meerkat-host -p meerkat-protocol -p meerkat-presentation -p meerkat-service-manager -p meerkat-client -p meerkat-release -p meerkat-host-cli --features meerkat-protocol/ipc --locked "${targets[@]}" -- -D warnings
+
+      - name: Lint diagnostics
+        shell: bash
+        env:
+          FULL_LINT: ${{ runner.os == 'macOS' || inputs.full_windows }}
+        run: |
+          targets=(--lib --bins)
+          if [[ "$FULL_LINT" == "true" ]]; then
+            targets=(--all-targets)
+          fi
+          cargo clippy -p meerkat --locked --features diagnostics "${targets[@]}" -- -D warnings
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version 0.11.8
+
+      - name: Build macOS app bundle
+        if: runner.os == 'macOS'
+        env:
+          CI: 'true'
+          MEERKAT_DEFAULT_RELAY_URL: ${{ vars.MEERKAT_DEFAULT_RELAY_URL }}
+          MEERKAT_DEFAULT_RELAY_QAD_PORT: ${{ vars.MEERKAT_DEFAULT_RELAY_QAD_PORT }}
+        run: |
+          cargo packager -p meerkat --release --formats app
+          test -x dist/Meerkat.app/Contents/MacOS/meerkat-host
+          codesign --verify --deep --strict dist/Meerkat.app
+
+      - name: Test desktop and Host on macOS
+        if: runner.os == 'macOS'
+        # Exercise the bundled Host in the full suite, including the service lifecycle smoke test.
+        env:
+          MEERKAT_TEST_HOST: ${{ github.workspace }}/dist/Meerkat.app/Contents/MacOS/meerkat-host
+        run: cargo test -p meerkat -p meerkat-host -p meerkat-protocol -p meerkat-presentation -p meerkat-service-manager -p meerkat-client -p meerkat-release -p meerkat-host-cli --features meerkat-protocol/ipc --locked
+
+      - name: Sign and notarize macOS packages
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MEERKAT_DEVELOPER_ID: ${{ secrets.MEERKAT_DEVELOPER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: bash scripts/ci_sign_macos.sh
+
+      - name: Upload macOS packages
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/Meerkat-macos-arm64.dmg
+            dist/Meerkat-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      # The installer carries desktop, Host and the Windows hook forwarder. Real installation,
+      # login start, CLI management and desktop quit/reconnect are not verified on Windows yet.
+      - name: Package Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          CI: 'true'
+          MEERKAT_DEFAULT_RELAY_URL: ${{ vars.MEERKAT_DEFAULT_RELAY_URL }}
+          MEERKAT_DEFAULT_RELAY_QAD_PORT: ${{ vars.MEERKAT_DEFAULT_RELAY_QAD_PORT }}
+        run: |
+          cargo packager -p meerkat --release --formats nsis
+          test -f target/release/meerkat-host.exe
+          test -f desktop/.host-bundle/meerkat-hook.exe
+          ls dist/*-setup.exe
+
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="288" viewBox="0 0 240 144">
+  <title>Generic Buddy device</title>
+  <rect x="85" y="15" width="70" height="114" rx="15" fill="#303942" stroke="#8195a4"/>
+  <rect x="94" y="24" width="52" height="76" rx="6" fill="#111b25" stroke="#536878"/>
+  <path d="M120 46v32l11-10-20-14m0 16 20-14-11-10" fill="none" stroke="#7894a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="113" y="112" width="14" height="3" rx="1.5" fill="#7894a8"/>
+</svg>

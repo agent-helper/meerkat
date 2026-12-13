@@ -1,0 +1,22 @@
+[Unit]
+Description=Meerkat private connectivity relay
+After=network.target
+
+[Service]
+Type=exec
+User=meerkat-relay
+Group=meerkat-relay
+ExecStart=/usr/local/libexec/meerkat-private-relay/meerkat-connectivity-server --config /etc/meerkat-private-relay/config.toml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/meerkat-private-relay/admin
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

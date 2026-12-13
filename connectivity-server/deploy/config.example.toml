@@ -1,0 +1,35 @@
+# Paths resolve relative to this file. No defaults/public relay fallback.
+https_bind_addr = "0.0.0.0:443"
+certificate = "tls/fullchain.pem"
+private_key = "tls/privkey.pem"
+admission_file = "admission.toml"
+
+# Optional QAD. Expose the UDP port on the relay hostname and configure its
+# public port in Host remote settings (or MEERKAT_DEFAULT_RELAY_QAD_PORT).
+# Use "[::]:7842" on dual-stack hosts if you also want IPv6 QAD probes.
+# quic_bind_addr = "0.0.0.0:7842"
+
+# Native requests without Origin are accepted if EndpointId is admitted.
+# Browser requests require exactly one matching origin. No wildcard / "null".
+browser_origins = ["https://client.example.com"]
+
+# Authenticated relay connections, including duplicate EndpointIds.
+max_connections = 128
+# Re-read regular local admission file and revoke active sockets every 250 ms.
+reload_interval_ms = 250
+# Upstream implemented per-connection receive bandwidth limit (8 MiB/s).
+client_rx_bytes_per_second = 8388608
+
+# Optional upstream OpenMetrics endpoint. Only loopback addresses are accepted.
+metrics_addr = "127.0.0.1:9091"
+
+# Optional managed control plane. Uncomment this whole section to enable it.
+# The TLS certificate must cover the public control origin as well as the
+# public relay hostname when clients connect directly.
+# [managed]
+# bind_addr = "0.0.0.0:8443"
+# public_origin = "https://control.example.com:8443"
+# deployment_id = "example-private-relay"
+# secret_file = "managed-access.key"
+# state_file = "managed-state.json"
+# disabled_host_endpoint_ids = []

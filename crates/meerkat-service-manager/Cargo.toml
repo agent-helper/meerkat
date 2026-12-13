@@ -1,0 +1,25 @@
+[package]
+name = "meerkat-service-manager"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Meerkat Host instance paths, locks, install manifest and OS service backends, without Host core"
+
+[dependencies]
+dirs = "7.0.0"
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# The user's SID, owner-only pipe/event/file security and the stop event (`win32`); the
+# crate is already built for Tokio, the Host and desktop.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile.workspace = true

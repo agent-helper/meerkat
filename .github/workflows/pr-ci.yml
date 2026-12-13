@@ -1,0 +1,106 @@
+name: PR CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  docs-and-fmt:
+    name: Format, Doc Links & Scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install rustfmt
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+
+      - name: Check documentation links and repository scripts
+        run: |
+          python3 scripts/check_doc_links.py
+          python3 -m unittest discover -s scripts/tests
+
+  host-and-relay:
+    name: Host, Protocol & Relay (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-ci-linux
+
+      - name: Test Host, protocol, client and relay crates
+        run: >-
+          cargo test --locked
+          -p meerkat-host -p meerkat-host-cli -p meerkat-protocol
+          -p meerkat-presentation -p meerkat-service-manager
+          -p meerkat-client -p meerkat-release
+          -p meerkat-connectivity -p meerkat-connectivity-server
+          --features meerkat-protocol/ipc
+
+      - name: Lint Host, protocol, client and relay crates
+        run: >-
+          cargo clippy --locked
+          -p meerkat-host -p meerkat-host-cli -p meerkat-protocol
+          -p meerkat-presentation -p meerkat-service-manager
+          -p meerkat-client -p meerkat-release
+          -p meerkat-connectivity -p meerkat-connectivity-server
+          --features meerkat-protocol/ipc
+          --all-targets -- -D warnings
+
+  desktop-macos:
+    name: Desktop (macOS)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-ci-macos-desktop
+
+      - name: Test desktop
+        run: cargo test --locked -p meerkat
+
+      - name: Lint desktop
+        run: cargo clippy --locked -p meerkat --all-targets -- -D warnings
+
+      - name: Lint desktop diagnostics
+        run: cargo clippy --locked -p meerkat --features diagnostics --all-targets -- -D warnings

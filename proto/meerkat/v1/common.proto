@@ -1,0 +1,110 @@
+// 各类消息共用的类型。
+syntax = "proto3";
+
+package meerkat.v1;
+
+// Agent 种类。
+enum Provider {
+  PROVIDER_UNSPECIFIED = 0;
+  PROVIDER_CLAUDE = 1;
+  PROVIDER_CODEX = 2;
+  PROVIDER_ANTIGRAVITY = 3;
+}
+
+// 消息的发言方。
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_USER = 1;
+  ROLE_ASSISTANT = 2;
+}
+
+// 各操作当前是否可用。reason 不带时表示可用，否则是稳定原因码
+// （例如 resume_required、session_running）。
+message Capabilities {
+  bool images = 1;
+  optional string image_reason = 2;
+  bool send = 3;
+  bool resume = 4;
+  bool steer = 5;
+  bool enqueue = 6;
+  bool interrupt = 7;
+  bool approve = 8;
+  bool answer = 9;
+  bool fork = 10;
+  bool set_permission = 11;
+  bool set_model = 12;
+  bool set_effort = 13;
+  Reasons reasons = 14;
+}
+
+// 各操作不可用的原因；不带表示可用。
+message Reasons {
+  optional string send = 1;
+  optional string resume = 2;
+  optional string steer = 3;
+  optional string enqueue = 4;
+  optional string interrupt = 5;
+  optional string approve = 6;
+  optional string answer = 7;
+  optional string fork = 8;
+  optional string set_permission = 9;
+  optional string set_model = 10;
+  optional string set_effort = 11;
+}
+
+message States {
+  bool running = 1;
+  bool queued = 2;
+  bool needs_approval = 3;
+  bool needs_input = 4;
+  bool read_only = 5;
+  // 这一轮开始的 unix 毫秒（Host 时钟）；未知时不带。
+  optional int64 running_since_ms = 6;
+  // 开始等待的 unix 毫秒（Host 时钟）；未知时不带。
+  optional int64 waiting_since_ms = 7;
+  // 会话被别的进程持有时，它在哪里打开。
+  Place held_in = 8;
+  // 这一轮已结束，后台命令（后台运行的 Bash、Monitor）仍在运行；running 为 true 时不带。
+  // 不影响 running 的语义：Fork 与能否发送仍只看这一轮。
+  bool background = 9;
+}
+
+// 别的进程持有的会话在哪里打开。
+enum Place {
+  // 认不出，或没有被别处持有：Codex 的写锁不说持有者，Claude Code 也可能由编辑器或 SDK 启动。
+  PLACE_UNSPECIFIED = 0;
+  // Claude 桌面版：选中一个会话就会在后台接着运行它。
+  PLACE_CLAUDE_DESKTOP = 1;
+  // 终端里的 Claude Code。
+  PLACE_TERMINAL = 2;
+}
+
+// Agent 正在等用户回答的一个问题（Claude AskUserQuestion、Codex requestUserInput）。
+message PendingQuestion {
+  // 简短的小标题；Agent 没给时为空。
+  string header = 1;
+  // 问题原文。
+  string question = 2;
+  // 可选的答案，按 Agent 的顺序；为空时要用户自己写答案。
+  repeated Option options = 3;
+  // 可以选多个选项。
+  bool multi_select = 4;
+  // 可以写选项以外的答案（Claude 总是可以，Codex 看 isOther）。
+  bool other = 5;
+  // 答案是密码之类，输入时遮蔽，也不回显（Codex isSecret）。
+  bool secret = 6;
+
+  message Option {
+    string label = 1;
+    // 选项的说明；没有时为空。
+    string description = 2;
+  }
+}
+
+// 对一个 PendingQuestion 的回答。
+message QuestionAnswer {
+  // 问题在 questions 中的位置。
+  uint32 index = 1;
+  // 所选选项的 label，或自己写的答案，每条至多 16384 bytes；单选恰好一条，多选至少一条。
+  repeated string answers = 2;
+}

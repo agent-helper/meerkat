@@ -1,0 +1,625 @@
+{
+  "date": "2026-11-07",
+  "browser_lifecycle": {
+    "chrome": [
+      {
+        "case": "close",
+        "repeat": 1,
+        "drain_ms": 30037.721791999502,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "close",
+        "repeat": 2,
+        "drain_ms": 30097.49383400049,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "close",
+        "repeat": 3,
+        "drain_ms": 30081.259958002192,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 1,
+        "mechanism": "CDP page lifecycle frozen",
+        "while_frozen": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 2,
+        "mechanism": "CDP page lifecycle frozen",
+        "while_frozen": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 3,
+        "mechanism": "CDP page lifecycle frozen",
+        "while_frozen": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      }
+    ],
+    "firefox": [
+      {
+        "case": "close",
+        "repeat": 1,
+        "drain_ms": 30095.004957998754,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "close",
+        "repeat": 2,
+        "drain_ms": 30117.599707999034,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "close",
+        "repeat": 3,
+        "drain_ms": 30080.420542002685,
+        "host": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        }
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 1,
+        "mechanism": "isolated Firefox process tree SIGSTOP/SIGCONT (OS suspension)",
+        "while_frozen": {
+          "host_task": 1,
+          "host_connection": 1,
+          "host_stream": 1
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 2,
+        "mechanism": "isolated Firefox process tree SIGSTOP/SIGCONT (OS suspension)",
+        "while_frozen": {
+          "host_task": 1,
+          "host_connection": 1,
+          "host_stream": 1
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      },
+      {
+        "case": "freeze-resume",
+        "repeat": 3,
+        "mechanism": "isolated Firefox process tree SIGSTOP/SIGCONT (OS suspension)",
+        "while_frozen": {
+          "host_task": 1,
+          "host_connection": 1,
+          "host_stream": 1
+        },
+        "after_cancel": {
+          "host_task": 0,
+          "host_connection": 0,
+          "host_stream": 0
+        },
+        "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+      }
+    ],
+    "safari": [
+      {
+        "case": "close-active-tab",
+        "repeat": 1,
+        "released": {
+          "ms": 30079.9210840014,
+          "counts": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          }
+        }
+      },
+      {
+        "case": "close-active-tab",
+        "repeat": 2,
+        "released": {
+          "ms": 30066.225082999154,
+          "counts": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          }
+        }
+      },
+      {
+        "case": "close-active-tab",
+        "repeat": 3,
+        "released": {
+          "ms": 30060.46808300016,
+          "counts": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          }
+        }
+      },
+      {
+        "case": "freeze",
+        "status": "BLOCKED",
+        "reason": "No verified automation page-to-WebContent PID mapping; unique PID delta rejected in review"
+      }
+    ]
+  },
+  "browser_performance": {
+    "chrome": [
+      {
+        "repeat": 1,
+        "load_ms": 125.5400420013757,
+        "elapsed_ms": 15788.931499999308,
+        "process_rss_sum_before": 1059340288,
+        "process_rss_sum_peak_sampled": 1131790336,
+        "process_rss_sum_after": 967475200,
+        "wasm_before": 1638400,
+        "wasm_peak_sampled": 3604480,
+        "wasm_after": 3604480,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 2,
+        "load_ms": 125.5400420013757,
+        "elapsed_ms": 19650.668124999356,
+        "process_rss_sum_before": 967475200,
+        "process_rss_sum_peak_sampled": 970211328,
+        "process_rss_sum_after": 837959680,
+        "wasm_before": 3604480,
+        "wasm_peak_sampled": 3604480,
+        "wasm_after": 3604480,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 3,
+        "load_ms": 125.5400420013757,
+        "elapsed_ms": 16952.036750000843,
+        "process_rss_sum_before": 838189056,
+        "process_rss_sum_peak_sampled": 874807296,
+        "process_rss_sum_after": 864043008,
+        "wasm_before": 3604480,
+        "wasm_peak_sampled": 3604480,
+        "wasm_after": 3604480,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      }
+    ],
+    "firefox": [
+      {
+        "repeat": 1,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 30163.079583999206,
+        "process_rss_sum_before": 1336246272,
+        "process_rss_sum_peak_sampled": 1894449152,
+        "process_rss_sum_after": 1801371648,
+        "wasm_before": 1638400,
+        "wasm_peak_sampled": 11796480,
+        "wasm_after": 11796480,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 2,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 38445.32841700129,
+        "process_rss_sum_before": 1797586944,
+        "process_rss_sum_peak_sampled": 1798406144,
+        "process_rss_sum_after": 1756217344,
+        "wasm_before": 11796480,
+        "wasm_peak_sampled": 11796480,
+        "wasm_after": 11796480,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 3,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 21041.21012500036,
+        "process_rss_sum_before": 1756217344,
+        "process_rss_sum_peak_sampled": 1836990464,
+        "process_rss_sum_after": 1837645824,
+        "wasm_before": 11796480,
+        "wasm_peak_sampled": 12648448,
+        "wasm_after": 12648448,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 4,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 21129.620666997653,
+        "process_rss_sum_before": 1837645824,
+        "process_rss_sum_peak_sampled": 1884061696,
+        "process_rss_sum_after": 1885028352,
+        "wasm_before": 12648448,
+        "wasm_peak_sampled": 12648448,
+        "wasm_after": 12648448,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 5,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 21867.05454099865,
+        "process_rss_sum_before": 1885028352,
+        "process_rss_sum_peak_sampled": 1907687424,
+        "process_rss_sum_after": 1902362624,
+        "wasm_before": 12648448,
+        "wasm_peak_sampled": 12648448,
+        "wasm_after": 12648448,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 6,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 19878.61141600297,
+        "process_rss_sum_before": 1887633408,
+        "process_rss_sum_peak_sampled": 1920221184,
+        "process_rss_sum_after": 1875755008,
+        "wasm_before": 12648448,
+        "wasm_peak_sampled": 12648448,
+        "wasm_after": 12648448,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 7,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 19581.94279199961,
+        "process_rss_sum_before": 1875755008,
+        "process_rss_sum_peak_sampled": 1941061632,
+        "process_rss_sum_after": 1900756992,
+        "wasm_before": 12648448,
+        "wasm_peak_sampled": 12648448,
+        "wasm_after": 12648448,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 8,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 19507.643917000678,
+        "process_rss_sum_before": 1900756992,
+        "process_rss_sum_peak_sampled": 1933393920,
+        "process_rss_sum_after": 1933885440,
+        "wasm_before": 12648448,
+        "wasm_peak_sampled": 13697024,
+        "wasm_after": 13697024,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 9,
+        "load_ms": 103.75337500227033,
+        "elapsed_ms": 19462.49595900008,
+        "process_rss_sum_before": 1933885440,
+        "process_rss_sum_peak_sampled": 1963393024,
+        "process_rss_sum_after": 1924530176,
+        "wasm_before": 13697024,
+        "wasm_peak_sampled": 14221312,
+        "wasm_after": 14221312,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      }
+    ],
+    "safari": [
+      {
+        "repeat": 1,
+        "load_ms": 187.73987500026124,
+        "elapsed_ms": 32578.200625001045,
+        "wasm_before": 1638400,
+        "wasm_peak_sampled": 2752512,
+        "wasm_after": 2752512,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 2,
+        "load_ms": 187.73987500026124,
+        "elapsed_ms": 36477.42112500055,
+        "wasm_before": 2752512,
+        "wasm_peak_sampled": 2883584,
+        "wasm_after": 2883584,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 3,
+        "load_ms": 187.73987500026124,
+        "elapsed_ms": 37130.76562500282,
+        "wasm_before": 2883584,
+        "wasm_peak_sampled": 2883584,
+        "wasm_after": 2883584,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      }
+    ]
+  },
+  "iphone_performance": [
+    {
+      "repeat": 1,
+      "bytes": 134217728,
+      "echo_verified": "true",
+      "elapsed_ms": 2956.282375,
+      "cpu_seconds": 2.825215,
+      "rss_before": 43237376,
+      "rss_peak_sampled": 44023808
+    },
+    {
+      "repeat": 2,
+      "bytes": 134217728,
+      "echo_verified": "true",
+      "elapsed_ms": 2211.768292,
+      "cpu_seconds": 2.2722859999999994,
+      "rss_before": 42713088,
+      "rss_peak_sampled": 42827776
+    },
+    {
+      "repeat": 3,
+      "bytes": 134217728,
+      "echo_verified": "true",
+      "elapsed_ms": 2183.398875,
+      "cpu_seconds": 2.252642,
+      "rss_before": 42106880,
+      "rss_peak_sampled": 42106880
+    }
+  ],
+  "package_size": {
+    "probe": {
+      "app_bytes": 15985968,
+      "executable_bytes": 15970688
+    },
+    "baseline": {
+      "app_bytes": 107920,
+      "executable_bytes": 92640
+    },
+    "delta_bytes": {
+      "app_bytes": 15878048,
+      "executable_bytes": 15878048
+    },
+    "wasm": [
+      {
+        "name": "meerkat_browser_probe_bg.wasm",
+        "bytes": 5037358,
+        "gzip_bytes": 1510054
+      },
+      {
+        "name": "meerkat_browser_probe.js",
+        "bytes": 47071,
+        "gzip_bytes": 8531
+      }
+    ],
+    "scope": "arm64 device; Rust release, Swift -O, dead-strip; entire harness versus empty SwiftUI shell; not product or App Store compressed delta"
+  },
+  "shared_owner_test": {
+    "trials": 3,
+    "socket_release_budget_ms": 1000,
+    "status": "PASS"
+  },
+  "power": {
+    "status": "BLOCKED",
+    "reason": "Instruments lists iPhone Offline; CoreDevice works; repeated USB reconnect did not recover Instruments"
+  },
+  "invalidated_observations": {
+    "safari_freeze": {
+      "reason": "PID difference does not prove page ownership; not counted as PASS",
+      "records": [
+        {
+          "case": "WebContent OS suspension 15s",
+          "repeat": 1,
+          "pid": 7759,
+          "state_during_suspend": "Ts",
+          "bytes_before": 1245184,
+          "host_while_suspended": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          },
+          "released": {
+            "ms": 0.5142090012668632,
+            "counts": {
+              "host_task": 0,
+              "host_connection": 0,
+              "host_stream": 0
+            }
+          },
+          "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "WebContent OS suspension 15s",
+          "repeat": 2,
+          "pid": 7759,
+          "state_during_suspend": "Ts",
+          "bytes_before": 1114112,
+          "host_while_suspended": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          },
+          "released": {
+            "ms": 0.5045420002716128,
+            "counts": {
+              "host_task": 0,
+              "host_connection": 0,
+              "host_stream": 0
+            }
+          },
+          "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        },
+        {
+          "case": "WebContent OS suspension 15s",
+          "repeat": 3,
+          "pid": 7759,
+          "state_during_suspend": "Ts",
+          "bytes_before": 1114112,
+          "host_while_suspended": {
+            "host_task": 0,
+            "host_connection": 0,
+            "host_stream": 0
+          },
+          "released": {
+            "ms": 0.690875000145752,
+            "counts": {
+              "host_task": 0,
+              "host_connection": 0,
+              "host_stream": 0
+            }
+          },
+          "reconnect": "PASS bytes=1048576 sha256=631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769 path=relay exporter_match=true"
+        }
+      ]
+    },
+    "safari_rss": {
+      "reason": "Same unverified PID attribution; not accepted",
+      "records": [
+        {
+          "repeat": 1,
+          "load_ms": 187.73987500026124,
+          "elapsed_ms": 32578.200625001045,
+          "webcontent_pid": 8676,
+          "webcontent_rss_before": 58818560,
+          "webcontent_rss_peak_sampled": 58818560,
+          "webcontent_rss_after": 52822016,
+          "wasm_before": 1638400,
+          "wasm_peak_sampled": 2752512,
+          "wasm_after": 2752512,
+          "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        },
+        {
+          "repeat": 2,
+          "load_ms": 187.73987500026124,
+          "elapsed_ms": 36477.42112500055,
+          "webcontent_pid": 8676,
+          "webcontent_rss_before": 52822016,
+          "webcontent_rss_peak_sampled": 52822016,
+          "webcontent_rss_after": 52822016,
+          "wasm_before": 2752512,
+          "wasm_peak_sampled": 2883584,
+          "wasm_after": 2883584,
+          "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        },
+        {
+          "repeat": 3,
+          "load_ms": 187.73987500026124,
+          "elapsed_ms": 37130.76562500282,
+          "webcontent_pid": 8676,
+          "webcontent_rss_before": 52822016,
+          "webcontent_rss_peak_sampled": 52822016,
+          "webcontent_rss_after": 49217536,
+          "wasm_before": 2883584,
+          "wasm_peak_sampled": 2883584,
+          "wasm_after": 2883584,
+          "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+        }
+      ]
+    }
+  },
+  "relay_resource_ledger": {
+    "opened": 58,
+    "closed": 58,
+    "active_after_host_shutdown": 0,
+    "includes": "all local tests, early retries and Firefox GC followup"
+  },
+  "verification": {
+    "rust": "7 passed, 2 historical expected-failure tests ignored",
+    "clippy": "PASS -D warnings",
+    "safari_attribution_regression": "unique-new-unrelated PID RED then rejected GREEN; 2 tests pass"
+  },
+  "firefox_gc_followup": {
+    "trials": [
+      {
+        "repeat": 1,
+        "load_ms": 89.48262500052806,
+        "elapsed_ms": 19501.17712499923,
+        "process_rss_sum_before": 1335476224,
+        "process_rss_sum_peak_sampled": 1897168896,
+        "process_rss_sum_after": 1806712832,
+        "wasm_before": 1638400,
+        "wasm_peak_sampled": 11206656,
+        "wasm_after": 11272192,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 2,
+        "load_ms": 89.48262500052806,
+        "elapsed_ms": 19680.225125001016,
+        "process_rss_sum_before": 1806712832,
+        "process_rss_sum_peak_sampled": 1996292096,
+        "process_rss_sum_after": 1973174272,
+        "wasm_before": 11272192,
+        "wasm_peak_sampled": 11403264,
+        "wasm_after": 11403264,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      },
+      {
+        "repeat": 3,
+        "load_ms": 89.48262500052806,
+        "elapsed_ms": 19724.78483300074,
+        "process_rss_sum_before": 1983627264,
+        "process_rss_sum_peak_sampled": 2084831232,
+        "process_rss_sum_after": 2032648192,
+        "wasm_before": 11403264,
+        "wasm_peak_sampled": 13631488,
+        "wasm_after": 13631488,
+        "result": "PASS bytes=134217728 sha256=018d3c1e36e90f96662e9f84e5375d72fb9612bf320e0fea9d7dda2549bc1730 path=relay exporter_match=true"
+      }
+    ],
+    "observation": {
+      "rss_after_bulk": 2032648192,
+      "wasm_after_bulk": 13631488,
+      "rss_after_idle_30s": 1466318848,
+      "gc": "requested",
+      "rss_after_gc": 1427030016,
+      "wasm_after_gc": 13631488
+    }
+  }
+}

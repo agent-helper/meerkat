@@ -1,0 +1,98 @@
+{
+  "purpose": "Public P-256 signed invalid iroh EndpointId regression. No private key retained; repeated 0x02 fails the actual Rust/FFI primitive.",
+  "invalidEndpointHex": "0202020202020202020202020202020202020202020202020202020202020202",
+  "messageHex": "6d6565726b61742f312f6964656e746974792d62696e64696e67000000001b696e76616c69642d656e64706f696e742d72656772657373696f6e0000004104ca7695c9c7b44a6f435d5a0612d4b72d6dccfcae5470539c2d2df283134ac77f0a6a29c319701720c3f7beebca7d3544ee1489a96f6874261584e40a4335985b02020202020202020202020202020202020202020202020202020202020202020000000000000002",
+  "currentRecord": {
+    "v": 2,
+    "binding": {
+      "hostId": "invalid-endpoint-regression",
+      "publicKey": "BMp2lcnHtEpvQ11aBhLUty1tzPyuVHBTnC0t8oMTSsd_CmopwxlwFyDD977ryn01RO4UialvaHQmFYTkCkM1mFs",
+      "endpointId": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+      "revision": "1",
+      "signature": "GXuqaop-6mo6o0JPwJp-Pfchiczqfu4xsPV4guA0OzWQ6igPaU8kgZQrZQeNJ5iR51jcIDr4QB-UGRpa5cmTuA"
+    },
+    "minimumRevision": "1",
+    "addresses": [
+      {
+        "host": "HOST.Example.",
+        "port": 443
+      },
+      {
+        "host": "2001:0db8:0:0::1",
+        "port": 443
+      },
+      {
+        "host": "192.0.2.1",
+        "port": 47616
+      }
+    ],
+    "relays": [
+      "https://relay.example/"
+    ]
+  },
+  "candidateBinding": {
+    "hostId": "invalid-endpoint-regression",
+    "publicKey": "BMp2lcnHtEpvQ11aBhLUty1tzPyuVHBTnC0t8oMTSsd_CmopwxlwFyDD977ryn01RO4UialvaHQmFYTkCkM1mFs",
+    "endpointId": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+    "revision": "2",
+    "signature": "ciHf_lMxCKzT1ytmxLeQe30rKitlaOpZIHOM15ghFWWLK7KuP2ji86ms8dy5S9ChFvGfE4xzyAGyOlbS5w3gWQ"
+  },
+  "invitation": {
+    "binding": {
+      "hostId": "invalid-endpoint-regression",
+      "publicKey": "BMp2lcnHtEpvQ11aBhLUty1tzPyuVHBTnC0t8oMTSsd_CmopwxlwFyDD977ryn01RO4UialvaHQmFYTkCkM1mFs",
+      "endpointId": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+      "revision": "2",
+      "signature": "ciHf_lMxCKzT1ytmxLeQe30rKitlaOpZIHOM15ghFWWLK7KuP2ji86ms8dy5S9ChFvGfE4xzyAGyOlbS5w3gWQ"
+    },
+    "addresses": [
+      {
+        "host": "HOST.Example.",
+        "port": 443
+      },
+      {
+        "host": "2001:0db8:0:0::1",
+        "port": 443
+      },
+      {
+        "host": "192.0.2.1",
+        "port": 47616
+      }
+    ],
+    "relays": [
+      "https://relay.example/"
+    ],
+    "invitation": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "hostName": "Fixture 狐獴",
+    "role": "controller",
+    "expiresUnixMs": "18446744073709551615"
+  },
+  "record": {
+    "v": 2,
+    "binding": {
+      "hostId": "invalid-endpoint-regression",
+      "publicKey": "BMp2lcnHtEpvQ11aBhLUty1tzPyuVHBTnC0t8oMTSsd_CmopwxlwFyDD977ryn01RO4UialvaHQmFYTkCkM1mFs",
+      "endpointId": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+      "revision": "2",
+      "signature": "ciHf_lMxCKzT1ytmxLeQe30rKitlaOpZIHOM15ghFWWLK7KuP2ji86ms8dy5S9ChFvGfE4xzyAGyOlbS5w3gWQ"
+    },
+    "minimumRevision": "2",
+    "addresses": [
+      {
+        "host": "HOST.Example.",
+        "port": 443
+      },
+      {
+        "host": "2001:0db8:0:0::1",
+        "port": 443
+      },
+      {
+        "host": "192.0.2.1",
+        "port": 47616
+      }
+    ],
+    "relays": [
+      "https://relay.example/"
+    ]
+  }
+}

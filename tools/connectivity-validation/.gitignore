@@ -1,0 +1,9 @@
+/target/
+/web/target/
+/web/pkg/
+/results/*
+!/results/product-matrix.md
+/swift/build/
+.DS_Store
+
+__pycache__/

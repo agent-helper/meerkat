@@ -1,0 +1,303 @@
+// 会话内容：消息、工具活动与增量读取，catalog detail 与会话快照共用。
+// 兜底：Message.text 总是完整可读，body 只是附加的结构化展示；每个 Step 都带 summary，
+// 客户端不认识 kind 时显示它。
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/common.proto";
+
+// 会话窗口里的一项。
+message Item {
+  // 在会话中的绝对位置（catalog detail 里消息与活动一起编号）。
+  uint64 index = 1;
+  bool truncated = 2;
+  // 版本标记：客户端原样保存、在 Since.tags 里带回，不解析，也不自己计算。
+  string v = 3;
+  oneof kind {
+    Message message = 10;
+    Activity activity = 11;
+    // 只出现在增量回复的第一项：客户端最后一项的 text 接上它，v 换成这一项的。
+    Append append = 12;
+  }
+}
+
+message Append {
+  string text = 1;
+}
+
+message Message {
+  Role role = 1;
+  // Agent 原文 Markdown，原样填入。
+  string text = 2;
+  // 这条消息带的图片，按在消息中的顺序。数据用 catalog image 请求按 id 取。
+  repeated ImageRef images = 3;
+  // 结束一轮的回复可带，fork 请求原样传回。
+  optional string fork_id = 4;
+  // 本条 assistant 正文开始新一轮；steer 输入不会开始新一轮。
+  bool turn_start = 5;
+  // 本消息结束一轮回复；操作栏仅在此处显示。
+  bool turn_end = 6;
+  // 本轮总耗时；未知时不带。
+  optional uint64 duration_ms = 7;
+  // user 消息引用的前文回复片段（Codex 的 Response annotations），按序；text 里已去掉它们，
+  // 只剩用户的请求。之后的回复用 `:codex-annotation{index="N"}` 指第 N 项（从 1 起）。
+  repeated Annotation annotations = 8;
+  // 结构化的附加内容；客户端不认识时只显示 text。
+  oneof body {
+    Questions questions = 10;
+    Answers answers = 11;
+    Review review = 12;
+    Notice notice = 13;
+  }
+}
+
+message ImageRef {
+  // 图片字节 SHA-256 前 8 字节的 base64url（无填充）。
+  string id = 1;
+  // Host 无法显示的图（格式不支持或数据损坏）：只带 id。
+  bool unavailable = 2;
+  // image/png 或 image/jpeg。以下描述原图。
+  string media_type = 3;
+  uint64 bytes = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+}
+
+// 用户在前文回复里选中的一段文字，可带批注。
+message Annotation {
+  // 选中的原文。
+  string text = 1;
+  // 用户对这段的批注；没写时不带。
+  optional string comment = 2;
+}
+
+// Agent 问用户的问题（Codex request_user_input_async）。text 里也列着选项。
+message Questions {
+  message Item {
+    string title = 1;
+    // 为空时要用户自己写答案。
+    repeated string options = 2;
+  }
+  string id = 1;
+  repeated Item items = 2;
+}
+
+// 回答 questions 的 user 消息，Host 已从 text 读出；text 仍是原文。
+message Answers {
+  message Answer {
+    // 所答 questions 的 id；回复没写明时不带。
+    optional string question_id = 1;
+    // 所答问题在 Questions.items 中的位置；与 question_id 同时不带。
+    optional uint64 index = 2;
+    // 问题原文；没有 question_id 时按它对应 Questions.Item.title。
+    string question = 3;
+    string answer = 4;
+  }
+  repeated Answer items = 1;
+}
+
+// Codex「替我批准」时对一个操作的自动审阅，只在 Host 运行会话时可见。
+// 三个 enum 为 UNSPECIFIED 时（Codex 没说，或用了 Host 不认识的名字），原名仍在 Message.text 里。
+message Review {
+  ReviewStatus status = 1;
+  ReviewRisk risk = 2;
+  optional string rationale = 3;
+  ReviewKind kind = 4;
+  // 单行描述的操作：命令、补丁改的文件、主机名。
+  string action = 5;
+}
+
+enum ReviewStatus {
+  REVIEW_STATUS_UNSPECIFIED = 0;
+  REVIEW_STATUS_REVIEWING = 1;
+  REVIEW_STATUS_APPROVED = 2;
+  REVIEW_STATUS_DENIED = 3;
+  REVIEW_STATUS_TIMED_OUT = 4;
+  REVIEW_STATUS_ABORTED = 5;
+}
+
+enum ReviewRisk {
+  REVIEW_RISK_UNSPECIFIED = 0;
+  REVIEW_RISK_LOW = 1;
+  REVIEW_RISK_MEDIUM = 2;
+  REVIEW_RISK_HIGH = 3;
+  REVIEW_RISK_CRITICAL = 4;
+}
+
+// 被审阅的操作。
+enum ReviewKind {
+  REVIEW_KIND_UNSPECIFIED = 0;
+  // shell 命令，含 Codex 按 argv 执行的 execve。
+  REVIEW_KIND_COMMAND = 1;
+  // 写入运行中命令的 stdin。
+  REVIEW_KIND_WRITE_STDIN = 2;
+  // 改文件。
+  REVIEW_KIND_APPLY_PATCH = 3;
+  REVIEW_KIND_NETWORK_ACCESS = 4;
+  REVIEW_KIND_MCP_TOOL_CALL = 5;
+  // 申请更多权限。
+  REVIEW_KIND_REQUEST_PERMISSIONS = 6;
+}
+
+// Claude Code 与 Codex 存成消息的标记，Host 已从 text 读出，text 仍是原文。
+// command、interrupted、task、output 在 user 消息上；warning 在 assistant 消息上，内容即 text。
+message Notice {
+  message Command {
+    // 斜杠命令（以 / 开头），或 shell 命令的 !。
+    string name = 1;
+    // 参数，合成一行；没有时为空。
+    string args = 2;
+  }
+  // 用户中断了这一轮。
+  message Interrupted {}
+  message Task {
+    // 后台任务的摘要，一行；没有时为空。
+    string summary = 1;
+  }
+  message Output {
+    // 本地斜杠命令或 ! 命令回显的 stdout / stderr，合成一行；没有输出时为空。
+    string output = 1;
+  }
+  // Codex 审阅 Agent 给用户的警告（guardianWarning）。
+  message Warning {}
+  // 本会话在 Claude 桌面版中开出的会话，在各自一轮结束时的回报。手机仍收到 Task（标题合成一行）。
+  message Sessions {
+    message Report {
+      string title = 1;
+      // 会话所在分支；未知时不带。
+      optional string branch = 2;
+      // 会话一轮结束时说的话；没说时为空。
+      string report = 3;
+    }
+    repeated Report reports = 1;
+  }
+  oneof kind {
+    Command command = 1;
+    Interrupted interrupted = 2;
+    Task task = 3;
+    Output output = 4;
+    Warning warning = 5;
+    Sessions sessions = 6;
+  }
+}
+
+// 两条消息之间的工具活动。
+message Activity {
+  repeated Step steps = 1;
+}
+
+message Step {
+  // 兜底：一句话说明这一步，客户端不认识 kind 时显示它。总是非空。
+  string summary = 1;
+  oneof kind {
+    FileChange file = 10;
+    Command command = 11;
+    Subagent subagent = 12;
+    // 还没有专门类型的工具调用。
+    ToolCall tool = 13;
+  }
+}
+
+message FileChange {
+  enum Change {
+    CHANGE_UNSPECIFIED = 0;
+    CHANGE_CREATE = 1;
+    CHANGE_EDIT = 2;
+    CHANGE_DELETE = 3;
+  }
+  string path = 1;
+  // 重命名前的路径。
+  optional string from = 2;
+  Change change = 3;
+  uint64 added = 4;
+  uint64 removed = 5;
+  repeated Hunk hunks = 6;
+  // 每个文件最多保留 2000 行 hunk；added / removed 仍是完整计数。
+  bool truncated = 7;
+}
+
+message Hunk {
+  uint64 old_start = 1;
+  uint64 new_start = 2;
+  // 以空格、+ 或 - 开头的行。
+  repeated string lines = 3;
+}
+
+message Command {
+  string command = 1;
+  optional string description = 2;
+  bool failed = 3;
+}
+
+enum SubagentStatus {
+  SUBAGENT_STATUS_UNSPECIFIED = 0;
+  SUBAGENT_STATUS_UNKNOWN = 1;
+  SUBAGENT_STATUS_RUNNING = 2;
+  SUBAGENT_STATUS_COMPLETED = 3;
+  SUBAGENT_STATUS_FAILED = 4;
+  SUBAGENT_STATUS_STOPPED = 5;
+}
+
+// Claude 子代理的最后已知状态；status 不保证代理当前仍活跃。未知指标不带。
+message Subagent {
+  string tool_use_id = 1;
+  optional string agent_id = 2;
+  optional string title = 3;
+  optional string agent_type = 4;
+  optional bool background = 5;
+  SubagentStatus status = 6;
+  // unix 毫秒，Host 的时钟。
+  optional int64 started_at_ms = 7;
+  optional uint64 duration_ms = 8;
+  optional uint64 total_tokens = 9;
+  optional uint64 tool_count = 10;
+  optional string summary = 11;
+}
+
+// 通用的工具调用：只有名字与输入摘要。
+message ToolCall {
+  string name = 1;
+  string input = 2;
+}
+
+// 独立于消息分页及 since 的完整替换快照。最多 100 条；running 优先，其余由新到旧。
+message Subagents {
+  repeated Subagent items = 1;
+  // 完整条目数。
+  uint64 total = 2;
+  // 有遗漏。
+  bool truncated = 3;
+}
+
+enum PlanStatus {
+  PLAN_STATUS_UNSPECIFIED = 0;
+  PLAN_STATUS_PENDING = 1;
+  PLAN_STATUS_IN_PROGRESS = 2;
+  PLAN_STATUS_COMPLETED = 3;
+}
+
+message PlanStep {
+  // 空白已折叠，至多 200 字符。
+  string text = 1;
+  // 客户端不认识的值按 pending 显示。
+  PlanStatus status = 2;
+}
+
+// Agent 维护的任务列表（Claude 的任务工具、Claude Desktop 与 Codex 的 update_plan），
+// 独立于消息分页及 since 的完整替换快照。Host 按显示规则算好：要显示时才有，
+// 否则不带；客户端画在最后一条消息下面。
+message Plan {
+  // 至多 50 步。
+  repeated PlanStep steps = 1;
+}
+
+// 增量读取时客户端持有的窗口。
+message Since {
+  // 其中第一项的绝对 index。
+  uint64 start = 1;
+  // 各项收到时的 v，至多 100 个。
+  repeated string tags = 2;
+  // 最后一项 text 的 UTF-8 字节数（没有 text 为 0）。
+  uint64 length = 3;
+}

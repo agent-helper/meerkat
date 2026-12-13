@@ -1,0 +1,239 @@
+// 只读目录：项目、会话列表与会话历史，语义见 docs/architecture/remote-session-catalog.md。
+// 只能读已登记的 ID，不接受路径。错误放在 Reply.error：invalid、not_found 等。
+syntax = "proto3";
+
+package meerkat.v1;
+
+import "meerkat/v1/common.proto";
+import "meerkat/v1/conversation.proto";
+
+// Client-local visibility preference. An absent filter includes all sources.
+// Distinguishes Meerkat (always shown) from external official and third-party sources.
+message SessionSourceFilter {
+  bool hide_claude_official = 1;
+  bool hide_claude_third_party = 2;
+  bool hide_codex_official = 3;
+  bool hide_codex_third_party = 4;
+  bool hide_antigravity_official = 5;
+  bool hide_antigravity_third_party = 6;
+}
+
+enum SessionSourceCategory {
+  SESSION_SOURCE_CATEGORY_UNSPECIFIED = 0;
+  SESSION_SOURCE_CATEGORY_MEERKAT = 1;
+  SESSION_SOURCE_CATEGORY_OFFICIAL = 2;
+  SESSION_SOURCE_CATEGORY_THIRD_PARTY = 3;
+}
+
+// Structured provenance of a session so clients can display, group, or badge
+// sources without re-inferring provider-specific metadata.
+message SessionSourceInfo {
+  SessionSourceCategory category = 1;
+  // Raw value recorded by the provider (e.g. Codex originator, Claude entrypoint,
+  // "meerkat", "antigravity-cli"); empty if absent in legacy history.
+  string raw_value = 2;
+  // Human-readable display label (e.g. "Meerkat", "Codex Desktop", "Codex CLI",
+  // "Tern", "Claude CLI", "Claude Desktop", "Antigravity CLI").
+  string display_name = 3;
+}
+
+message CatalogRequest {
+  SessionSourceFilter source_filter = 6;
+  oneof kind {
+    ProjectsRequest projects = 1;
+    ProjectSessionsRequest project_sessions = 2;
+    SessionsRequest sessions = 3;
+    DetailRequest detail = 4;
+    ImageRequest image = 5;
+  }
+}
+
+message CatalogReply {
+  oneof kind {
+    ProjectsResult projects = 1;
+    ProjectSessionsResult project_sessions = 2;
+    SessionsResult sessions = 3;
+    DetailResult detail = 4;
+    ImageResult image = 5;
+  }
+}
+
+// 按项目分组的会话，每组带前 5 个。回复为 ProjectsResult。
+message ProjectsRequest {
+  uint64 offset = 1;
+  // 1–100；不带时为 20。
+  optional uint32 limit = 2;
+}
+
+// 一个项目的会话分页。回复为 ProjectSessionsResult。
+message ProjectSessionsRequest {
+  // ProjectsResult 中 Project 的 id；临时会话为 meerkat:temporary。
+  string project = 1;
+  uint64 offset = 2;
+  // 1–100；不带时为 5。
+  optional uint32 limit = 3;
+}
+
+// 所有会话，按侧栏顺序。回复为 SessionsResult。
+message SessionsRequest {
+  uint64 offset = 1;
+  // 1–100；不带时为 50。
+  optional uint32 limit = 2;
+}
+
+// owned：Host 在跑；shared：Host 与别的客户端共用；external：别处在跑；history：已结束的历史。
+enum SessionKind {
+  SESSION_KIND_UNSPECIFIED = 0;
+  SESSION_KIND_OWNED = 1;
+  SESSION_KIND_SHARED = 2;
+  SESSION_KIND_EXTERNAL = 3;
+  SESSION_KIND_HISTORY = 4;
+}
+
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;
+  SESSION_STATUS_RUNNING = 1;
+  SESSION_STATUS_NEEDS_INPUT = 2;
+  SESSION_STATUS_TO_REVIEW = 3;
+  SESSION_STATUS_DONE = 4;
+  SESSION_STATUS_ARCHIVED = 5;
+  // 只出现在会话快照：Host 未关联的历史会话。
+  SESSION_STATUS_READ_ONLY = 6;
+}
+
+message Session {
+  Provider provider = 1;
+  // 会话的 opaque ID，客户端原样保存，不解析。
+  string session_id = 2;
+  string title = 3;
+  string cwd = 4;
+  // unix 毫秒。
+  int64 updated_ms = 5;
+  SessionKind kind = 6;
+  SessionStatus status = 7;
+  Capabilities capabilities = 8;
+  States states = 9;
+  // 所属项目；不属于任何项目时不带。
+  optional string project_id = 10;
+  optional string project_name = 11;
+  // 不属于 Meerkat 项目列表里的任何项目。
+  bool temporary = 12;
+  SessionSourceInfo source = 13;
+}
+
+message Project {
+  // project_sessions 用的 ID：项目目录，临时会话为 meerkat:temporary。
+  string id = 1;
+  // Host 给出的显示名，已处理重名。
+  string name = 2;
+  // 项目目录；临时会话为空字符串。
+  string workspace = 3;
+  repeated Provider agents = 4;
+  bool temporary = 5;
+  // unix 毫秒；没有会话的项目为 0。
+  int64 updated_ms = 6;
+  // 项目目录已不存在。
+  bool gone = 7;
+  uint64 total = 8;
+  // 最新的至多 5 个。
+  repeated Session sessions = 9;
+  // 下一页的 offset；没有更多时不带。
+  optional uint64 next = 10;
+}
+
+message ProjectsResult {
+  repeated Project projects = 1;
+  // 下一页的 offset；没有更多时不带。
+  optional uint64 next = 2;
+  // Host 还在读历史列表。
+  bool loading = 3;
+  // 读取历史时的提示，例如部分记录读不到。
+  optional string warning = 4;
+  // Meerkat 的项目列表为空；这时所有会话都在临时会话组。
+  bool no_projects = 5;
+}
+
+message ProjectSessionsResult {
+  repeated Session sessions = 1;
+  optional uint64 next = 2;
+  uint64 total = 3;
+}
+
+message SessionsResult {
+  repeated Session sessions = 1;
+  optional uint64 next = 2;
+  uint64 total = 3;
+  bool loading = 4;
+  optional string warning = 5;
+}
+
+// 会话历史，从 before 往前读 limit 项。回复为 DetailResult。
+message DetailRequest {
+  Provider provider = 1;
+  string session_id = 2;
+  // 上一页 DetailResult 的 before；不带时从最新读起。
+  optional uint64 before = 3;
+  // 1–100；不带时为 50。
+  optional uint32 limit = 4;
+  // 同时返回工具活动；这时 index 把消息与活动一起编号。iOS 始终带 true。
+  bool activity = 5;
+  // 客户端持有的最新一页；回复只带其后变化的。不能与 before 同用。
+  Since since = 6;
+}
+
+message DetailResult {
+  Session session = 1;
+  // 按时间升序；带 since 读时只有 messages_from 起的。
+  repeated Item messages = 2;
+  // 这一页第一项的绝对 index。
+  uint64 messages_start = 3;
+  // messages 第一项的绝对 index。等于 messages_start 时 messages 是整页；
+  // 否则客户端保留自己 index 小于它的条目，接上 messages。
+  uint64 messages_from = 4;
+  // 还有更早的条目时，下一页请求带上它。
+  optional uint64 before = 5;
+  // 消息与活动条目合计。
+  uint64 total = 6;
+  // 读取历史时的提示，例如部分记录读不到。
+  optional string warning = 7;
+  Subagents subagents = 8;
+  // Agent 的任务列表；不显示时不带。
+  optional Plan plan = 9;
+}
+
+enum ImageVariant {
+  IMAGE_VARIANT_UNSPECIFIED = 0;
+  // 长边不超过 1024 的缩略图（图本来就不大时是原图）。
+  IMAGE_VARIANT_THUMBNAIL = 1;
+  IMAGE_VARIANT_ORIGINAL = 2;
+}
+
+// 读历史图片的一块。从 offset 0 起，按回复的 next_offset 继续读到 complete。
+// 错误码 not_found、image_not_found、image_unavailable、invalid。
+message ImageRequest {
+  Provider provider = 1;
+  string session_id = 2;
+  // 客户端看到这张图时所在消息的位置；Host 先看那里，找不到再按 image_id 搜整个会话。
+  uint64 index = 3;
+  string image_id = 4;
+  ImageVariant variant = 5;
+  // 从这个字节起读，不能超过该版本的总字节数。
+  uint64 offset = 6;
+}
+
+// 图片某个版本的一块，每块数据不超过 262144 字节（256 KiB）。
+message ImageResult {
+  string image_id = 1;
+  ImageVariant variant = 2;
+  // 这个版本的类型；缩略图通常是 image/jpeg。
+  string media_type = 3;
+  // 这个版本的总字节数。
+  uint64 bytes = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+  uint64 offset = 7;
+  uint64 next_offset = 8;
+  bool complete = 9;
+  // 这一块的原始字节。
+  bytes data = 10;
+}
