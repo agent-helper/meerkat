@@ -28,19 +28,24 @@ def session_groups(session_id):
     return groups
 
 
-def cleanup_session(session_id):
+def cleanup_session(process):
+    def remaining_groups():
+        # Linux keeps the exited leader visible to ps until its parent reaps it.
+        process.poll()
+        return session_groups(process.pid)
+
     for sig, grace in [(signal.SIGTERM, 0.5), (signal.SIGKILL, 2.0)]:
-        for group in session_groups(session_id):
+        for group in remaining_groups():
             try:
                 os.killpg(group, sig)
             except ProcessLookupError:
                 pass
         until = time.monotonic() + grace
-        while session_groups(session_id) and time.monotonic() < until:
+        while time.monotonic() < until:
+            if not remaining_groups():
+                return
             time.sleep(0.02)
-        if not session_groups(session_id):
-            return
-    if session_groups(session_id):
+    if remaining_groups():
         raise RuntimeError("supervised session cleanup incomplete")
 
 
@@ -54,7 +59,7 @@ def run_supervised(command, cwd, env, log, timeout):
     finally:
         # Also clean children surviving a failed/panicked test or normal cargo exit.
         try:
-            cleanup_session(process.pid)
+            cleanup_session(process)
         finally:
             if process.poll() is None:
                 process.kill()
