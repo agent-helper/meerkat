@@ -3,9 +3,11 @@ use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 
 use crate::{HostManifest, ReleaseError};
 
-/// Release public keys the desktop trusts (raw ed25519, 32 bytes each). Empty until the owner
-/// generates the release key with `meerkat-release keygen` and adds the `.pub` bytes here.
-pub const TRUSTED_KEYS: &[[u8; 32]] = &[];
+/// Trusted Ed25519 public keys for standalone Host release manifests.
+pub const TRUSTED_KEYS: &[[u8; 32]] = &[[
+    0x9f, 0x31, 0x4f, 0x51, 0x4f, 0x6c, 0xec, 0x53, 0x5a, 0xb8, 0x98, 0xa5, 0x27, 0x7a, 0xab, 0x91,
+    0x2b, 0x72, 0x0d, 0x9f, 0xd1, 0xfc, 0xcf, 0x16, 0xf4, 0x34, 0xc6, 0xc3, 0xd8, 0x98, 0xe7, 0x46,
+]];
 
 /// Checks `signature` over the exact `bytes` of the manifest against `keys`, and only then
 /// parses it. A parse success is never a verification success: nothing is parsed before a key
@@ -124,10 +126,14 @@ mod tests {
     }
 
     #[test]
-    fn no_production_key_is_trusted_by_default_without_verification() {
+    fn release_keys_reject_an_unrelated_signer() {
+        assert!(!TRUSTED_KEYS.is_empty());
         let (pkcs8, _) = generate_keypair().unwrap();
         let bytes = manifest_bytes();
         let sig = sign(&pkcs8, &bytes).unwrap();
-        assert!(verify_manifest(&bytes, &sig, TRUSTED_KEYS).is_err());
+        assert!(matches!(
+            verify_manifest(&bytes, &sig, TRUSTED_KEYS),
+            Err(ReleaseError::BadSignature)
+        ));
     }
 }
