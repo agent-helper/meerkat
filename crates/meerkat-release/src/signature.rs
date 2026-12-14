@@ -3,7 +3,7 @@ use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 
 use crate::{HostManifest, ReleaseError};
 
-/// Trusted Ed25519 public keys for standalone Host release manifests.
+/// Trusted Ed25519 public keys for Desktop, Host and Relay releases.
 pub const TRUSTED_KEYS: &[[u8; 32]] = &[[
     0x9f, 0x31, 0x4f, 0x51, 0x4f, 0x6c, 0xec, 0x53, 0x5a, 0xb8, 0x98, 0xa5, 0x27, 0x7a, 0xab, 0x91,
     0x2b, 0x72, 0x0d, 0x9f, 0xd1, 0xfc, 0xcf, 0x16, 0xf4, 0x34, 0xc6, 0xc3, 0xd8, 0x98, 0xe7, 0x46,
@@ -17,6 +17,15 @@ pub fn verify_manifest(
     signature: &[u8],
     keys: &[[u8; 32]],
 ) -> Result<HostManifest, ReleaseError> {
+    verify_signature(bytes, signature, keys)?;
+    serde_json::from_slice(bytes).map_err(|e| ReleaseError::Malformed(e.to_string()))
+}
+
+pub(crate) fn verify_signature(
+    bytes: &[u8],
+    signature: &[u8],
+    keys: &[[u8; 32]],
+) -> Result<(), ReleaseError> {
     if keys.is_empty() {
         return Err(ReleaseError::UnknownKey);
     }
@@ -28,7 +37,7 @@ pub fn verify_manifest(
     if !verified {
         return Err(ReleaseError::BadSignature);
     }
-    serde_json::from_slice(bytes).map_err(|e| ReleaseError::Malformed(e.to_string()))
+    Ok(())
 }
 
 /// A fresh keypair: (PKCS#8 bytes, raw 32-byte public key).

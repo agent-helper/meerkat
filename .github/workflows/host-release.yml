@@ -14,6 +14,7 @@ env:
 
 jobs:
   check:
+    if: "!github.event.deleted"
     name: Tag matches host/Cargo.toml
     runs-on: ubuntu-22.04
     timeout-minutes: 5
@@ -149,7 +150,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The release key is a secret of the `host-release` environment (repository owners can
+  # The release key is a secret of the `release` environment (repository owners can
   # require a reviewer there; see host/README.md). Only the signing step sees it: nothing in
   # this job restores a cargo cache, and the release tool is built in a step without it, so
   # no build script or cached artifact ever runs with the key in its environment.
@@ -158,7 +159,7 @@ jobs:
     needs: [build, linux-checks]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
-    environment: host-release
+    environment: release
     permissions:
       contents: write
     steps:
@@ -190,13 +191,14 @@ jobs:
           target/debug/meerkat-release manifest --version "$version" --revision "$REVISION" --build-id "$GITHUB_SHA" \
             --out dist-host/meerkat-host-manifest.json dist-host/meerkat-*-"$version"-*
 
-      - name: Sign the manifest
+      - name: Sign the manifest and Windows installer
         env:
           MEERKAT_RELEASE_KEY: ${{ secrets.MEERKAT_RELEASE_KEY }}
         run: |
           target/debug/meerkat-release sign --key-env MEERKAT_RELEASE_KEY \
             dist-host/meerkat-host-manifest.json
-          ls -l dist-host
+          version="${GITHUB_REF_NAME#host-v}"
+          target/debug/meerkat-release sign-asset --key-env MEERKAT_RELEASE_KEY "dist-host/Meerkat-Host-$version-Windows-x64-Setup.exe"
 
       - name: Verify all signed release assets
         env:
@@ -205,6 +207,7 @@ jobs:
           for asset in dist-host/meerkat-*-"${TAG#host-v}"-*; do
             target/debug/meerkat-release verify dist-host/meerkat-host-manifest.json "$asset"
           done
+          target/debug/meerkat-release verify-asset "dist-host/Meerkat-Host-${TAG#host-v}-Windows-x64-Setup.exe"
 
       - name: Create the Release
         env:
@@ -213,6 +216,6 @@ jobs:
         run: |
           version="${VERSION_TAG#host-v}"
           gh release create "$VERSION_TAG" --verify-tag dist-host/meerkat-*-"$version"-* "dist-host/Meerkat-Host-$version-Windows-x64-Setup.exe" \
-            dist-host/meerkat-host-manifest.json dist-host/meerkat-host-manifest.json.sig \
+            "dist-host/Meerkat-Host-$version-Windows-x64-Setup.exe.sig" dist-host/meerkat-host-manifest.json dist-host/meerkat-host-manifest.json.sig \
             --title "Meerkat Host $version" \
-            --notes "Meerkat Host $version for Linux x86_64, macOS arm64 and Windows x64. See the [Host installation guide](https://github.com/agent-helper/meerkat/blob/main/README.md#安装独立-host) for online installation and updates."
+            --notes "Meerkat Host $version for Linux x86_64, macOS arm64 and Windows x64. See the [Host installation guide](https://github.com/agent-helper/meerkat/blob/main/README.md#standalone-host) for online installation and updates."

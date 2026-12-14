@@ -1,7 +1,8 @@
 name: Desktop CI
 
-# Manual only until the code and CI settle; then decide which pushes and PRs run it.
 on:
+  push:
+    tags: ["desktop-v*"]
   workflow_dispatch:
     inputs:
       full_windows:
@@ -173,3 +174,12 @@ jobs:
             dist/*-setup.exe
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    if: github.event_name == 'push' && !github.event.deleted
+    needs: desktop
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-packages.yml
+    with:
+      product: desktop

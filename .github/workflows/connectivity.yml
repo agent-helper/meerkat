@@ -1,6 +1,8 @@
 name: Connectivity CI
 
 on:
+  push:
+    tags: ["relay-v*"]
   workflow_dispatch:
 
 permissions:
@@ -41,3 +43,23 @@ jobs:
 
       - name: Build the distributable relay
         run: cargo build --locked -p meerkat-connectivity-server --profile relay
+
+      - name: Bundle Linux executable and deployment files
+        if: github.event_name == 'push'
+        run: |
+          tar -czf relay.tar.gz -C target/relay meerkat-connectivity-server -C "$GITHUB_WORKSPACE/connectivity-server" deploy
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: relay-linux-x64
+          path: relay.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && !github.event.deleted
+    needs: relay
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-packages.yml
+    with:
+      product: relay

@@ -1,0 +1,80 @@
+name: Publish signed Desktop or Relay packages
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Match release tag to the product version
+        env:
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          case "$PRODUCT" in
+            desktop) crate=desktop ;;
+            relay) crate=connectivity-server ;;
+            *) exit 1 ;;
+          esac
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
+          test -n "$version"
+          test "$GITHUB_REF" = "refs/tags/$PRODUCT-v$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build verifier without restoring build caches
+        run: cargo +stable build --locked -p meerkat-release --bin meerkat-release
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ${{ inputs.product == 'desktop' && 'meerkat-*' || 'relay-linux-x64' }}
+          path: packages
+
+      - name: Collect versioned packages
+        env:
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          mkdir signed
+          if [[ "$PRODUCT" == desktop ]]; then
+            for ext in dmg zip; do
+              mv "packages/meerkat-macos-arm64/Meerkat-macos-arm64.$ext" "signed/Meerkat-$VERSION-macos-arm64.$ext"
+            done
+            mv packages/meerkat-windows-x64/*-setup.exe "signed/Meerkat-$VERSION-windows-x64-setup.exe"
+          else
+            mv packages/relay-linux-x64/relay.tar.gz "signed/meerkat-relay-$VERSION-linux-x64.tar.gz"
+          fi
+
+      - name: Sign each package
+        env:
+          MEERKAT_RELEASE_KEY: ${{ secrets.MEERKAT_RELEASE_KEY }}
+        run: |
+          for file in signed/*; do
+            target/debug/meerkat-release sign-asset --key-env MEERKAT_RELEASE_KEY "$file"
+          done
+
+      - name: Verify with the embedded public key
+        run: |
+          for file in signed/*; do
+            [[ "$file" == *.sig ]] || target/debug/meerkat-release verify-asset "$file"
+          done
+
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag signed/* \
+            --title "Meerkat ${PRODUCT^} $VERSION" \
+            --notes "Download the package and matching .sig. See the [verification guide](https://github.com/agent-helper/meerkat/blob/$GITHUB_REF_NAME/docs/releasing.md#verify-a-package)."

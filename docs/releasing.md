@@ -2,6 +2,36 @@
 
 This document is for maintainers building signed desktop packages, standalone Host binaries, and connectivity relay releases.
 
+## Shared release signing
+
+Push a release tag on the reviewed commit. The suffix must match the version in the listed Cargo.toml. Manual Desktop and Relay runs remain build checks.
+
+| Tag | Version source | Published packages |
+| --- | --- | --- |
+| `desktop-v<version>` | `desktop/Cargo.toml` | macOS arm64 DMG and ZIP, Windows x64 installer |
+| `host-v<version>` | `host/Cargo.toml` | Host binaries, hook, signed manifest and Windows installer |
+| `relay-v<version>` | `connectivity-server/Cargo.toml` | Linux x64 tarball with the executable and deploy directory |
+
+All publish jobs use the GitHub environment `release`. Store the single-line Base64 PKCS#8 Ed25519 private key in its `MEERKAT_RELEASE_KEY` secret. See [key management](../host/README.md#发布签名密钥). Apple code signing and notarization use separate credentials.
+
+Allow only tag patterns `desktop-v*`, `host-v*` and `relay-v*` on the environment. Any workflow running on a matching ref can request this environment. Restrict release tag creation and updates to trusted maintainers or require deployment review. Signing runs in a fresh job without build caches. Only the signing step receives the key. Verification uses the embedded public key before upload.
+
+## Verify a package
+
+Download the original Desktop package, Relay archive or Windows Host installer and its adjacent `.sig`. Keep both filenames unchanged. With a trusted copy of `meerkat-release`, run e.g. `meerkat-release verify-asset meerkat-relay-0.1.0-linux-x64.tar.gz`. For standalone Host binaries and the hook, use the [Host manifest verification procedure](../host/README.md#离线验证-linux-下载).
+
+Alternatively, use OpenSSL 3 on Linux with the public key hex obtained independently from a trusted maintainer. The detached Ed25519 signature covers the lowercase SHA-256 digest, two spaces, the original basename and a newline. From the download directory run:
+
+```sh
+set -eu
+file=meerkat-relay-0.1.0-linux-x64.tar.gz
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/pub.der" "$tmp/checksum"; rmdir "$tmp"' EXIT
+printf '302a300506032b6570032100%s' "${PUBLIC_KEY_HEX:?set the trusted 64-digit public key}" | xxd -r -p > "$tmp/pub.der"
+sha256sum "$file" > "$tmp/checksum"
+openssl pkeyutl -verify -pubin -keyform DER -inkey "$tmp/pub.der" -rawin -in "$tmp/checksum" -sigfile "$file.sig"
+```
+
 ## Desktop Packaging
 
 Install `cargo-packager` (pinned to `0.11.8`):

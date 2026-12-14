@@ -1,4 +1,4 @@
-//! Commands of the `meerkat-release` bin (keygen / manifest / sign / verify), kept in the lib so they
+//! Commands of the `meerkat-release` bin (keygen / manifest / sign / verify / sign-asset / verify-asset), kept in the lib so they
 //! can be tested. Arguments are parsed by hand.
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ fn usage() -> ReleaseError {
     ReleaseError::Malformed(
         "usage: meerkat-release keygen --out <prefix> | \
          manifest --version V --revision R [--build-id B] [--out FILE] <file>... | \
-         sign --key-env VAR <manifest> | verify [--public-key FILE] <manifest> <asset>"
+         sign --key-env VAR <manifest> | verify [--public-key FILE] <manifest> <asset> | sign-asset --key-env VAR <asset> | verify-asset <asset>"
             .into(),
     )
 }
@@ -27,9 +27,11 @@ fn usage() -> ReleaseError {
 pub fn run(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<String, ReleaseError> {
     match args.first().map(String::as_str) {
         Some("keygen") => keygen(&args[1..]),
+        Some("sign-asset") => sign_command(&args[1..], env, true),
+        Some("verify-asset") if args.len() == 2 => verify_asset(&args[1], crate::TRUSTED_KEYS),
         Some("manifest") => manifest(&args[1..]),
         Some("verify") => verify_command(&args[1..]),
-        Some("sign") => sign_command(&args[1..], env),
+        Some("sign") => sign_command(&args[1..], env, false),
         _ => Err(usage()),
     }
 }
@@ -151,9 +153,29 @@ fn manifest(args: &[String]) -> Result<String, ReleaseError> {
     }
 }
 
+// Sign the standard sha256sum line, binding both filename and contents.
+// The text format is disjoint from the JSON Host manifest signature.
+fn checksum_line(path: &str) -> Result<Vec<u8>, ReleaseError> {
+    let name = Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.contains(['\\', '\n', '\r']))
+        .ok_or_else(|| ReleaseError::Malformed("invalid asset name".into()))?;
+    let bytes = std::fs::read(path).map_err(|e| io(path, e))?;
+    Ok(format!("{}  {name}\n", crate::manifest::sha256_hex(&bytes)).into_bytes())
+}
+
+fn verify_asset(path: &str, keys: &[[u8; 32]]) -> Result<String, ReleaseError> {
+    let sig_path = format!("{path}.sig");
+    let sig = std::fs::read(&sig_path).map_err(|e| io(&sig_path, e))?;
+    crate::signature::verify_signature(&checksum_line(path)?, &sig, keys)?;
+    Ok(format!("Verified {path}\n"))
+}
+
 fn sign_command(
     args: &[String],
     env: &dyn Fn(&str) -> Option<String>,
+    asset: bool,
 ) -> Result<String, ReleaseError> {
     let [flag, var, path] = args else {
         return Err(usage());
@@ -165,11 +187,16 @@ fn sign_command(
     let pkcs8 = STANDARD
         .decode(encoded.trim())
         .map_err(|_| ReleaseError::Malformed(format!("{var} is not base64")))?;
-    let bytes = std::fs::read(path).map_err(|e| io(path, e))?;
-    // Never sign something the desktop would refuse.
-    let manifest: HostManifest = serde_json::from_slice(&bytes)
-        .map_err(|e| ReleaseError::Malformed(format!("{path}: {e}")))?;
-    validate(&manifest)?;
+    let bytes = if asset {
+        checksum_line(path)?
+    } else {
+        let bytes = std::fs::read(path).map_err(|e| io(path, e))?;
+        // Never sign something the desktop would refuse.
+        let manifest: HostManifest = serde_json::from_slice(&bytes)
+            .map_err(|e| ReleaseError::Malformed(format!("{path}: {e}")))?;
+        validate(&manifest)?;
+        bytes
+    };
     let signature = sign(&pkcs8, &bytes)?;
     let sig_path = format!("{path}.sig");
     std::fs::write(&sig_path, signature).map_err(|e| io(&sig_path, e))?;
@@ -231,6 +258,36 @@ mod tests {
 
     fn no_env(_: &str) -> Option<String> {
         None
+    }
+
+    #[test]
+    fn asset_signature_binds_filename_and_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("relay-v1.tar.gz");
+        let file = path.to_str().unwrap();
+        let (key, public) = generate_keypair().unwrap();
+        std::fs::write(file, b"package").unwrap();
+        run(&args(&["sign-asset", "--key-env", "KEY", file]), &|_| {
+            Some(STANDARD.encode(&key))
+        })
+        .unwrap();
+        verify_asset(file, &[public]).unwrap();
+        let other = dir.path().join("relay-v2.tar.gz");
+        std::fs::copy(file, &other).unwrap();
+        std::fs::copy(
+            format!("{file}.sig"),
+            dir.path().join("relay-v2.tar.gz.sig"),
+        )
+        .unwrap();
+        assert!(matches!(
+            verify_asset(other.to_str().unwrap(), &[public]),
+            Err(ReleaseError::BadSignature)
+        ));
+        std::fs::write(file, b"modified").unwrap();
+        assert!(matches!(
+            verify_asset(file, &[public]),
+            Err(ReleaseError::BadSignature)
+        ));
     }
 
     #[test]

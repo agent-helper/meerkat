@@ -248,8 +248,8 @@ cargo test -p meerkat-client --test credentials_windows -- --ignored
 
 1. 在仓库外生成：`cargo run -p meerkat-release --bin meerkat-release -- keygen --out <仓库外的路径>/meerkat-release`。命令把公钥以 64 位小写十六进制打印到 stdout，并写出 `.pk8`（私钥，base64）与 `.pub`。
 2. 把打印的十六进制作为 `[u8; 32]` 写入 `TRUSTED_KEYS`。
-3. 在仓库 Settings → Environments 建 `host-release` 环境（发布 job 运行在其中），把 `.pk8` 的内容存为该环境的 secret
-   `MEERKAT_RELEASE_KEY`。需要人工把关时，在该环境设 required reviewers（每次发布等待批准），并可把部署限制在 `host-v*` tag。
+3. 在仓库 Settings → Environments 使用 Desktop、Host 和 Relay 共用的 `release` 环境（发布 job 运行在其中），把 `.pk8` 的内容存为该环境的 secret
+   `MEERKAT_RELEASE_KEY`。需要人工把关时，在该环境设 required reviewers（每次发布等待批准），部署仅允许 `desktop-v*`、`host-v*`、`relay-v*` 三类 tag，详见[发布指南](../docs/releasing.md#shared-release-signing)。
 4. 用独立可信渠道提供公钥或含该公钥的验证工具。妥善离线备份私钥，清理用于配置 Secret 的临时副本。
 
 发布 workflow 在普通构建 job 读取各平台 Host binary 的版本、协议 revision 和 build ID。签名 job 使用对应 tag、提交和 revision 生成清单，签名后以源码内置公钥执行 `meerkat-release verify`，校验签名、文件名、大小和 SHA-256，再上传 Host、清单和签名。公钥尚未配置或私钥不匹配都会阻止发布。
