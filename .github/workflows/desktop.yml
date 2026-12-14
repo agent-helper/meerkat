@@ -33,7 +33,7 @@ jobs:
           - name: macOS arm64
             os: macos-15
             target: aarch64-apple-darwin
-            artifact: meerkat-macos-arm64
+            artifact: adhoc-desktop-macos-arm64
           - name: Windows x64
             os: windows-2022
             target: x86_64-pc-windows-msvc
@@ -128,25 +128,15 @@ jobs:
           MEERKAT_TEST_HOST: ${{ github.workspace }}/dist/Meerkat.app/Contents/MacOS/meerkat-host
         run: cargo test -p meerkat -p meerkat-host -p meerkat-protocol -p meerkat-presentation -p meerkat-service-manager -p meerkat-client -p meerkat-release -p meerkat-host-cli --features meerkat-protocol/ipc --locked
 
-      - name: Sign and notarize macOS packages
+      - name: Archive ad-hoc app with executable permissions
         if: runner.os == 'macOS'
-        env:
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MEERKAT_DEVELOPER_ID: ${{ secrets.MEERKAT_DEVELOPER_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: bash scripts/ci_sign_macos.sh
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Meerkat.app dist/Meerkat-adhoc.zip
 
-      - name: Upload macOS packages
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
-          path: |
-            dist/Meerkat-macos-arm64.dmg
-            dist/Meerkat-macos-arm64.zip
+          path: dist/Meerkat-adhoc.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -175,9 +165,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  publish:
+  sign-macos:
     if: github.event_name == 'push' && !github.event.deleted
     needs: desktop
+    uses: ./.github/workflows/sign-macos.yml
+    with:
+      product: desktop
+
+  publish:
+    if: github.event_name == 'push' && !github.event.deleted
+    needs: [desktop, sign-macos]
     permissions:
       contents: write
     uses: ./.github/workflows/publish-packages.yml

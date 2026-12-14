@@ -1,0 +1,87 @@
+name: Sign and notarize macOS release
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  notarize:
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check product and release version
+        env:
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          case "$PRODUCT" in
+            desktop|host) ;;
+            *) exit 1 ;;
+          esac
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$PRODUCT/Cargo.toml" | head -1)
+          test -n "$version"
+          test "$GITHUB_REF" = "refs/tags/$PRODUCT-v$version"
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: adhoc-${{ inputs.product }}-macos-arm64
+          path: staging
+
+      - name: Restore bundle or executable permissions
+        env:
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          mkdir dist
+          if [[ "$PRODUCT" == desktop ]]; then
+            ditto -x -k staging/Meerkat-adhoc.zip dist
+            codesign --verify --deep --strict dist/Meerkat.app
+          else
+            file="meerkat-host-${GITHUB_REF_NAME#host-v}-aarch64-apple-darwin"
+            mv "staging/$file" "dist/$file"
+            chmod 755 "dist/$file"
+            codesign --verify --strict "dist/$file"
+          fi
+
+      - name: Sign and notarize
+        env:
+          PRODUCT: ${{ inputs.product }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MEERKAT_DEVELOPER_ID: ${{ secrets.MEERKAT_DEVELOPER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [[ "$PRODUCT" == desktop ]]; then
+            bash scripts/ci_sign_macos.sh
+          else
+            bash scripts/ci_sign_macos.sh --host "dist/meerkat-host-${GITHUB_REF_NAME#host-v}-aarch64-apple-darwin"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.product == 'desktop'
+        with:
+          name: meerkat-macos-arm64
+          path: |
+            dist/Meerkat-macos-arm64.dmg
+            dist/Meerkat-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.product == 'host'
+        with:
+          name: host-aarch64-apple-darwin
+          path: dist/meerkat-host-*-aarch64-apple-darwin
+          if-no-files-found: error
+          retention-days: 14

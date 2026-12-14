@@ -130,25 +130,19 @@ jobs:
             }
           }
 
-      - name: Sign and notarize the standalone macOS Host
-        if: runner.os == 'macOS'
-        env:
-          TAG: ${{ github.ref_name }}
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MEERKAT_DEVELOPER_ID: ${{ secrets.MEERKAT_DEVELOPER_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: bash scripts/ci_sign_macos.sh --host "dist-host/meerkat-host-${TAG#host-v}-aarch64-apple-darwin"
-
       - name: Upload Host files
         uses: actions/upload-artifact@v7
         with:
-          name: host-${{ matrix.target }}
+          name: ${{ runner.os == 'macOS' && 'adhoc-host-macos-arm64' || format('host-{0}', matrix.target) }}
           path: dist-host/*
           if-no-files-found: error
           retention-days: 14
+
+  sign-macos:
+    needs: [build, linux-checks]
+    uses: ./.github/workflows/sign-macos.yml
+    with:
+      product: host
 
   # The release key is a secret of the `release` environment (repository owners can
   # require a reviewer there; see host/README.md). Only the signing step sees it: nothing in
@@ -156,7 +150,7 @@ jobs:
   # no build script or cached artifact ever runs with the key in its environment.
   publish:
     name: Publish Release
-    needs: [build, linux-checks]
+    needs: [build, linux-checks, sign-macos]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     environment: release

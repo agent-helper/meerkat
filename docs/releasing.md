@@ -73,7 +73,7 @@ xcrun stapler validate dist/Meerkat-release.dmg
 
 ### GitHub Actions Secrets
 
-`Desktop CI` ([.github/workflows/desktop.yml](../.github/workflows/desktop.yml)) and `Host Release` ([.github/workflows/host-release.yml](../.github/workflows/host-release.yml)) sign and notarize macOS builds using [scripts/ci_sign_macos.sh](../scripts/ci_sign_macos.sh). Configure the following repository secrets before running those workflows:
+`Desktop CI` ([.github/workflows/desktop.yml](../.github/workflows/desktop.yml)) and `Host Release` ([.github/workflows/host-release.yml](../.github/workflows/host-release.yml)) sign and notarize macOS builds using [scripts/ci_sign_macos.sh](../scripts/ci_sign_macos.sh). Set all six secrets below in **Settings → Environments → release** alongside `MEERKAT_RELEASE_KEY`. The [macOS signing job](../.github/workflows/sign-macos.yml) runs on a fresh runner for matching Desktop and Host tags. Only the signing step receives Apple credentials. Manual Desktop CI produces an ad-hoc app ZIP. The publisher signs only the notarized macOS artifacts with Ed25519. Relay does not invoke Apple signing.
 
 | Secret | Description |
 | --- | --- |
