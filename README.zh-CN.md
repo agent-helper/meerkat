@@ -78,19 +78,19 @@ macOS 上关闭主窗口或按 `⌘Q` 会保留托盘与桌面伴侣；彻底退
 
 用运行 Agent 的账号执行安装命令。首次安装会注册、启动当前用户的 Host 服务并启用登录自启；再次执行会询问是否更新。
 
-**macOS（Apple Silicon）和 Linux（x86_64）** 使用同一条命令，需要 `curl` 和 Python 3：
+**macOS（Apple Silicon）和 Linux（x86_64）** 使用同一条命令，需要 `curl`、Python 3 和 OpenSSL 3+（macOS 可运行 `brew install openssl@3`）：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/agent-helper/meerkat/main/host/install.sh | sh
 ```
 
-**Windows x64** 在 [GitHub Releases](https://github.com/agent-helper/meerkat/releases) 选择 Host 版本（`host-v*`），下载并运行 **`Meerkat-Host-<版本>-Windows-x64-Setup.exe`**（可离线安装，无需管理员权限），或在 PowerShell 中执行：
+**Windows x64** 在 [GitHub Releases](https://github.com/agent-helper/meerkat/releases) 选择 Host 版本（`host-v*`），下载并运行 **`Meerkat-Host-<版本>-Windows-x64-Setup.exe`**（可离线安装，无需管理员权限），或在 PowerShell 中执行（需要 OpenSSL 3+，使用默认位置的 Git for Windows 或 PATH 中的 `openssl.exe`）：
 
 ```powershell
 & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/agent-helper/meerkat/main/host/install.ps1).Content))
 ```
 
-安装脚本从最新稳定版 Host Release 下载对应平台的文件，逐个校验 SHA-256。服务管理和离线安装见 [Host 使用说明](host/README.md#发布与安装)。
+安装脚本从最新稳定版 Host Release 下载对应平台的文件，先验证发布清单的 Ed25519 签名，再逐个对照清单和 GitHub 的 SHA-256，全部通过后才执行。服务管理和离线安装见 [Host 使用说明](host/README.md#发布与安装)。
 
 ### 连接远程 Host 或 iPhone
 

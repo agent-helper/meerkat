@@ -27,10 +27,34 @@ class Program {
     $fixtureAssets = foreach ($program in 'meerkat-host', 'meerkat-hook') {
         @{ name = "$program-1.2.3-x86_64-pc-windows-msvc.exe"; digest = $digest }
     }
+    # Only the temporary installer trusts this disposable test key.
+    $openssl = Join-Path $env:ProgramFiles 'Git\usr\bin\openssl.exe'
+    $private = Join-Path $fixture.FullName 'test.pem'
+    $public = Join-Path $fixture.FullName 'public.der'
+    & $openssl genpkey -algorithm Ed25519 -out $private
+    if ($LASTEXITCODE) { throw 'Could not generate fixture key.' }
+    & $openssl pkey -in $private -pubout -outform DER -out $public
+    if ($LASTEXITCODE) { throw 'Could not export fixture key.' }
+    $testKey = [Convert]::ToBase64String([IO.File]::ReadAllBytes($public))
+    $scriptText = Get-Content -LiteralPath $installer -Raw
+    $installer = Join-Path $fixture.FullName 'install.ps1'
+    ($scriptText -replace '(?m)^    \$releaseKey = .*', "    `$releaseKey = '$testKey'") | Set-Content $installer
+    $signedAssets = foreach ($asset in $fixtureAssets) {
+        @{ name = $asset.name; sha256 = $digest.Substring(7); target = 'x86_64-pc-windows-msvc'
+           role = $asset.name.Substring(8, 4); size = (Get-Item $payload).Length }
+    }
+    $fixtureManifest = Join-Path $fixture.FullName 'fixture.json'
+    @{ version = '1.2.3'; protocol_revision = 1; assets = $signedAssets } |
+        ConvertTo-Json -Depth 5 | Set-Content -Encoding Ascii $fixtureManifest
+    & $openssl pkeyutl -sign -inkey $private -rawin -in $fixtureManifest -out "$fixtureManifest.sig"
+    if ($LASTEXITCODE) { throw 'Could not sign fixture.' }
+
     function Invoke-RestMethod($Uri) {
         ,@(@{ tag_name = 'host-v1.2.3'; draft = $false; prerelease = $false; assets = $fixtureAssets })
     }
     function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
+        if ($Uri.EndsWith('/meerkat-host-manifest.json')) { Copy-Item $fixtureManifest $OutFile; return }
+        if ($Uri.EndsWith('/meerkat-host-manifest.json.sig')) { Copy-Item "$fixtureManifest.sig" $OutFile; return }
         if (($Uri -split '/')[-1] -notin $fixtureAssets.name) { throw "Unexpected download $Uri" }
         Copy-Item $payload $OutFile
     }
@@ -47,6 +71,14 @@ class Program {
         throw 'Accepted a corrupted hook.'
     } catch {
         if ($_.Exception.Message -notlike 'SHA-256 verification failed for meerkat-hook-*') { throw }
+    }
+    $fixtureAssets[1].digest = $digest
+    Add-Content -Encoding Ascii $fixtureManifest ' '
+    try {
+        & $installer update
+        throw 'Accepted a tampered manifest.'
+    } catch {
+        if ($_.Exception.Message -notlike 'Host manifest signature verification failed.*') { throw }
     }
     if (Test-Path $env:MEERKAT_TEST_CALLS) { throw 'Ran the Host before verifying its hook.' }
 } finally {

@@ -16,6 +16,12 @@ case "${1:-Linux}" in
 esac
 export XDG_CONFIG_HOME="$fixture/config"
 export PATH="$fixture/bin:$PATH" TMPDIR="$fixture/tmp"
+if [[ -x /opt/homebrew/opt/openssl@3/bin/openssl ]]; then
+    export PATH="/opt/homebrew/opt/openssl@3/bin:$PATH"
+fi
+openssl genpkey -algorithm Ed25519 -out key.pem
+key=$(openssl pkey -in key.pem -pubout -outform DER | openssl base64 -A)
+sed "s|^release_key=.*|release_key='$key'|" "$root/host/install.sh" > install.sh
 export payload="$fixture/payload" calls="$fixture/calls"
 
 cat >bin/uname <<'SH'
@@ -27,6 +33,8 @@ cat >bin/curl <<'SH'
 set -eu
 while [[ $1 != --output ]]; do shift; done
 case "$3" in
+    https://github.com/agent-helper/meerkat/releases/download/host-v1.2.3/meerkat-host-manifest.json*)
+        cp "${3##*/}" "$2"; exit ;;
     'https://api.github.com/repos/agent-helper/meerkat/releases?per_page=100&page=1')
         cp page1.json "$2"; exit ;;
     'https://api.github.com/repos/agent-helper/meerkat/releases?per_page=100&page=2')
@@ -60,21 +68,29 @@ Path("page2.json").write_text(json.dumps([
     release("host-v1.3.0", draft=True), release("host-v1.3.0-rc.1", prerelease=True),
     release("host-v1.2.3"), release("host-v1.2.2"),
 ]))
+entry = release("host-v1.2.3")["assets"][0]
+Path("meerkat-host-manifest.json").write_text(json.dumps({
+    "version": "1.2.3", "protocol_revision": 1,
+    "assets": [{"role": "host", "target": os.environ["target"], "name": entry["name"],
+                "size": Path("payload").stat().st_size, "sha256": entry["digest"][7:]}],
+}))
 PYTHON
-cat "$root/host/install.sh" | sh
+manifest=meerkat-host-manifest.json
+openssl pkeyutl -sign -inkey key.pem -rawin -in "$manifest" -out "$manifest.sig"
+cat install.sh | sh
 diff -u <(printf 'install-service --auto-start on\nstart\n') "$calls"
 : > "$calls"
-cat "$root/host/install.sh" | sh -s -- update
+cat install.sh | sh -s -- update
 diff -u <(echo upgrade) "$calls"
 : > "$calls"
-if fail_command=install-service sh "$root/host/install.sh"; then exit 1; fi
+if fail_command=install-service sh install.sh; then exit 1; fi
 diff -u <(echo 'install-service --auto-start on') "$calls"
-if fail_command=upgrade sh "$root/host/install.sh" update; then exit 1; fi
+if fail_command=upgrade sh install.sh update; then exit 1; fi
 : > "$calls"
 mkdir -p "$(dirname "$marker")"
 touch "$marker"
 # The shell reads the script from a pipe while confirmation comes from its controlling tty.
-python3 - "$root/host/install.sh" <<'PYTHON'
+python3 - install.sh <<'PYTHON'
 import os
 import pty
 import select
@@ -112,10 +128,24 @@ for answer, expected in [(b"\n", ""), (b"n\n", ""), (b"y\n", "upgrade\n")]:
     Path("calls").write_text("")
 PYTHON
 rm "$marker"
-echo '# changed after release' >> payload
-if sh "$root/host/install.sh" 2> error; then exit 1; fi
+cp "$manifest" good.json
+echo >> "$manifest"
+if sh install.sh update 2> error; then exit 1; fi
+grep -q "signature verification failed" error
+mv good.json "$manifest"
+# A replaced GitHub asset and matching API digest still fail the signed digest.
+python3 - <<'PYTHON'
+import hashlib, json
+from pathlib import Path
+p = Path("payload")
+p.write_bytes(p.read_bytes().replace(b"bash", b"zsh "))
+page = json.loads(Path("page2.json").read_text())
+page[2]["assets"][0]["digest"] = "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
+Path("page2.json").write_text(json.dumps(page))
+PYTHON
+if sh install.sh 2> error; then exit 1; fi
 grep -q "SHA-256 verification" error
 echo '[]' > page1.json
-if sh "$root/host/install.sh" 2> error; then exit 1; fi
+if sh install.sh 2> error; then exit 1; fi
 grep -q 'No stable Host release' error
 [[ ! -s $calls && -z $(ls -A tmp) ]]

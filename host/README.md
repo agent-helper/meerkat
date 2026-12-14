@@ -247,7 +247,7 @@ cargo test -p meerkat-client --test credentials_windows -- --ignored
 独立 Host 由 `host-v<version>` tag 经 `.github/workflows/host-release.yml` 发布，清单用 ed25519 签名，清单验证使用编译进去的公钥（`crates/meerkat-release/src/signature.rs` 的 `TRUSTED_KEYS`）。私钥由发布者保管，不进仓库：
 
 1. 在仓库外生成：`cargo run -p meerkat-release --bin meerkat-release -- keygen --out <仓库外的路径>/meerkat-release`。命令把公钥以 64 位小写十六进制打印到 stdout，并写出 `.pk8`（私钥，base64）与 `.pub`。
-2. 把打印的十六进制作为 `[u8; 32]` 写入 `TRUSTED_KEYS`。
+2. 把打印的十六进制作为 `[u8; 32]` 写入 `TRUSTED_KEYS`。轮换时同步更新 `host/install.sh` 和 `host/install.ps1` 中固定的公钥（在 32 字节公钥前加 DER 前缀 `302a300506032b6570032100` 后做 Base64 编码）。两个脚本只信任当前固定的单个公钥，切换时需与稳定版清单签名保持一致。
 3. 在仓库 Settings → Environments 使用 Desktop、Host 和 Relay 共用的 `release` 环境（发布 job 运行在其中），把 `.pk8` 的内容存为该环境的 secret
    `MEERKAT_RELEASE_KEY`。需要人工把关时，在该环境设 required reviewers（每次发布等待批准），部署仅允许 `desktop-v*`、`host-v*`、`relay-v*` 三类 tag，详见[发布指南](../docs/releasing.md#shared-release-signing)。
 4. 用独立可信渠道提供公钥或含该公钥的验证工具。妥善离线备份私钥，清理用于配置 Secret 的临时副本。

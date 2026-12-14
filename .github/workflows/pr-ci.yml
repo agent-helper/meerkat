@@ -40,6 +40,7 @@ jobs:
         run: |
           python3 scripts/check_doc_links.py
           python3 -m unittest discover -s scripts/tests
+          bash scripts/tests/test_linux_installer.sh
 
   host-and-relay:
     name: Host, Protocol & Relay (Linux)
@@ -108,3 +109,14 @@ jobs:
 
       - name: Lint desktop diagnostics
         run: cargo clippy --locked -p meerkat --features diagnostics --all-targets -- -D warnings
+
+  windows-installer:
+    name: Windows Host installer signatures
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: ./scripts/tests/test_windows_installer.ps1

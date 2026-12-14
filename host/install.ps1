@@ -25,6 +25,21 @@ if ($Action -eq 'install' -and (Test-Path (Join-Path $env:LOCALAPPDATA 'Meerkat\
 
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
 try {
+    $releaseKey = 'MCowBQYDK2VwAyEAnzFPUU9s7FNauJilJ3qrkStyDZ/R/M8W9DTGw9iY50Y='
+    $openssl = Join-Path $env:ProgramFiles 'Git\usr\bin\openssl.exe'
+    if (!(Test-Path -LiteralPath $openssl)) {
+        $openssl = (Get-Command openssl.exe -CommandType Application -ErrorAction Stop).Source
+    }
+    $base = "https://github.com/$repo/releases/download/$tag"
+    $keyFile = Join-Path $work.FullName 'key.der'
+    $manifestFile = Join-Path $work.FullName 'meerkat-host-manifest.json'
+    [IO.File]::WriteAllBytes($keyFile, [Convert]::FromBase64String($releaseKey))
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/meerkat-host-manifest.json" -OutFile $manifestFile
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/meerkat-host-manifest.json.sig" -OutFile "$manifestFile.sig"
+    & $openssl pkeyutl -verify -pubin -keyform DER -inkey $keyFile -rawin -in $manifestFile -sigfile "$manifestFile.sig"
+    if ($LASTEXITCODE -ne 0) { throw 'Host manifest signature verification failed. OpenSSL 3 or newer is required.' }
+    $manifest = Get-Content -LiteralPath $manifestFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($manifest.version -cne $version) { throw 'Signed Host manifest does not match the release.' }
     foreach ($program in 'meerkat-host', 'meerkat-hook') {
         $name = "$program-$version-x86_64-pc-windows-msvc.exe"
         $assets = @($release.assets | Where-Object { $_.name -ceq $name })
@@ -32,8 +47,15 @@ try {
             throw "Missing release asset or SHA-256 digest for $name."
         }
         $file = Join-Path $work.FullName "$program.exe"
-        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/download/$tag/$name" -OutFile $file
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $assets[0].digest.Substring(7)) {
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $file
+        $entries = @($manifest.assets | Where-Object { $_.name -ceq $name })
+        $entry = $entries[0]
+        if ($entries.Count -ne 1 -or $entry.target -cne 'x86_64-pc-windows-msvc' -or
+            $entry.role -cne $program.Substring(8) -or $entry.size -ne (Get-Item -LiteralPath $file).Length) {
+            throw "Signed Host asset metadata mismatch for $name."
+        }
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+        if ($hash -cne $entry.sha256 -or $hash -cne $assets[0].digest.Substring(7)) {
             throw "SHA-256 verification failed for $name."
         }
     }

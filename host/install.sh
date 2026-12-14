@@ -74,18 +74,50 @@ if [ "$action" = install ] && [ -e "$installed" ]; then
     esac
 fi
 
+# Pin the Ed25519 SubjectPublicKeyInfo in the trusted installer.
+release_key='MCowBQYDK2VwAyEAnzFPUU9s7FNauJilJ3qrkStyDZ/R/M8W9DTGw9iY50Y='
+openssl_bin=openssl
+if [ "$target" = aarch64-apple-darwin ] && [ -x /opt/homebrew/opt/openssl@3/bin/openssl ]; then
+    openssl_bin=/opt/homebrew/opt/openssl@3/bin/openssl
+fi
+base="https://github.com/$repo/releases/download/$tag"
+manifest=meerkat-host-manifest.json
+fetch --output "$work/manifest" "$base/$manifest"
+fetch --output "$work/signature" "$base/$manifest.sig"
+printf '%s' "$release_key" | "$openssl_bin" base64 -d -A > "$work/key.der"
+if ! "$openssl_bin" pkeyutl -verify -pubin -keyform DER -inkey "$work/key.der" -rawin \
+    -in "$work/manifest" -sigfile "$work/signature"; then
+    echo "Host manifest signature verification failed. OpenSSL 3 or newer is required." >&2
+    exit 1
+fi
+
 asset="meerkat-host-$version-$target"
 binary="$work/meerkat-host"
 echo "Downloading $target Host $tag..." >&2
-fetch --output "$binary" "https://github.com/$repo/releases/download/$tag/$asset"
-case "$target" in
-    *-darwin) actual=$(shasum -a 256 "$binary") ;;
-    *) actual=$(sha256sum "$binary") ;;
-esac
-if [ "${actual%% *}" != "$(cat "$work/sha256")" ]; then
-    echo "Host download failed SHA-256 verification." >&2
-    exit 1
-fi
+fetch --output "$binary" "$base/$asset"
+python3 - "$work" "$version" "$target" "$asset" <<'PYVERIFY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+version, target, name = sys.argv[2:]
+manifest = json.loads((work / "manifest").read_bytes())
+entries = [a for a in manifest["assets"] if a["name"] == name]
+if manifest["version"] != version or len(entries) != 1:
+    sys.exit("Signed Host manifest does not match the release.")
+entry = entries[0]
+binary = work / "meerkat-host"
+if entry["target"] != target or entry["role"] != "host" or entry["size"] != binary.stat().st_size:
+    sys.exit("Signed Host asset metadata mismatch.")
+digest = hashlib.sha256()
+with binary.open("rb") as source:
+    for block in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(block)
+if entry["sha256"] != digest.hexdigest() or (work / "sha256").read_text().strip() != digest.hexdigest():
+    sys.exit("Host download failed SHA-256 verification.")
+PYVERIFY
 chmod 700 "$binary"
 if [ "$action" = update ]; then
     "$binary" upgrade

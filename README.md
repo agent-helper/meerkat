@@ -72,19 +72,19 @@ On macOS, closing the main window or pressing `⌘Q` keeps the tray icon and des
 
 Run the installer under the OS user account that runs your agents. On first run it registers and starts the user service with login auto-start; re-running prompts to upgrade.
 
-**macOS (Apple Silicon) & Linux (x86_64)** (requires `curl` and Python 3):
+**macOS (Apple Silicon) & Linux (x86_64)** (requires `curl`, Python 3 and OpenSSL 3+; on macOS use `brew install openssl@3`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/agent-helper/meerkat/main/host/install.sh | sh
 ```
 
-**Windows x64**: Download `Meerkat-Host-<version>-Windows-x64-Setup.exe` from a `host-v*` release (no admin rights required), or run in PowerShell:
+**Windows x64**: Download `Meerkat-Host-<version>-Windows-x64-Setup.exe` from a `host-v*` release (no admin rights required), or run in PowerShell with OpenSSL 3+ (Git for Windows in its default location or `openssl.exe` on PATH):
 
 ```powershell
 & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/agent-helper/meerkat/main/host/install.ps1).Content))
 ```
 
-All downloads are verified against SHA-256 checksums. See [Host README](host/README.md) for service management and offline installation.
+The scripts verify the Ed25519 signature on the release manifest and check each binary against both the signed SHA-256 and the GitHub asset digest before execution. See [Host README](host/README.md) for service management and offline installation.
 
 ### Pair a Remote Host or iPhone
 
