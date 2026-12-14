@@ -59,6 +59,17 @@ class Program {
         Copy-Item $payload $OutFile
     }
 
+    $originalManifest = [IO.File]::ReadAllBytes($fixtureManifest)
+    Add-Content -Encoding Ascii $fixtureManifest ' '
+    try {
+        & $installer update
+        throw 'Accepted a tampered manifest.'
+    } catch {
+        if ($_.Exception.Message -notlike 'Host manifest signature verification failed.*') { throw }
+    }
+    if (Test-Path $env:MEERKAT_TEST_CALLS) { throw 'Ran the Host with an invalid signature.' }
+    [IO.File]::WriteAllBytes($fixtureManifest, $originalManifest)
+
     & $installer
     & $installer update
     if ((Get-Content $env:MEERKAT_TEST_CALLS -Raw) -cne "install-service --auto-start on`nstart`nupgrade`n") {
@@ -71,14 +82,6 @@ class Program {
         throw 'Accepted a corrupted hook.'
     } catch {
         if ($_.Exception.Message -notlike 'SHA-256 verification failed for meerkat-hook-*') { throw }
-    }
-    $fixtureAssets[1].digest = $digest
-    Add-Content -Encoding Ascii $fixtureManifest ' '
-    try {
-        & $installer update
-        throw 'Accepted a tampered manifest.'
-    } catch {
-        if ($_.Exception.Message -notlike 'Host manifest signature verification failed.*') { throw }
     }
     if (Test-Path $env:MEERKAT_TEST_CALLS) { throw 'Ran the Host before verifying its hook.' }
 } finally {
