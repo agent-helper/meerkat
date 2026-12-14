@@ -17,6 +17,7 @@ enum Prompt {
     Unverified(StagedFile),
     NotNewer(HostPackage, Option<String>),
     Update(HostPackage),
+    Desktop(String),
 }
 
 #[derive(Default)]
@@ -47,7 +48,11 @@ fn current(state: &State, force: &Option<(Pending, Vec<String>)>) -> Option<Prom
             package.clone(),
             state.hosts.local_version().map(str::to_owned),
         )),
-        _ => state.host_update_offer().cloned().map(Prompt::Update),
+        _ => state
+            .host_update_offer()
+            .cloned()
+            .map(Prompt::Update)
+            .or_else(|| state.desktop_update.clone().map(Prompt::Desktop)),
     }
 }
 
@@ -61,7 +66,7 @@ pub(super) fn sync(view: &mut Conversation, window: &mut Window, cx: &mut Contex
     let Some(prompt) = current(&view.state, &view.host_dialogs.force) else {
         return;
     };
-    if matches!(prompt, Prompt::Update(_))
+    if matches!(prompt, Prompt::Update(_) | Prompt::Desktop(_))
         && (view.state.project_import_dialog.is_some()
             || view.state.project_removal.is_some()
             || view.state.quick_open.is_some())
@@ -185,6 +190,9 @@ fn choose(
                     package.staged.clone(),
                 )))
             }
+            (Prompt::Desktop(_), restart) => {
+                action = Some(DesktopAction::DesktopUpdateChoice(restart))
+            }
             (Prompt::Update(_), true) => action = Some(DesktopAction::UpdateHostFromNotice),
             (Prompt::Update(_), false) => action = Some(DesktopAction::DismissHostUpdateNotice),
         }
@@ -198,7 +206,9 @@ fn words(
     prompt: &Prompt,
     locale: Locale,
 ) -> (&'static str, &'static str, &'static str, Vec<String>) {
-    let cancel = if matches!(prompt, Prompt::Update(_)) {
+    let cancel = if matches!(prompt, Prompt::Desktop(_)) {
+        locale.text("Next launch", "下次启动时更新")
+    } else if matches!(prompt, Prompt::Update(_)) {
         locale.text("Later", "稍后")
     } else if matches!(
         prompt,
@@ -246,6 +256,14 @@ fn words(
                 (Some(running), Locale::Chinese) => format!("当前运行的 Host 是 {running}，此文件是 {}。", package.version),
                 (None, Locale::English) => format!("This file is {}.", package.version),
                 (None, Locale::Chinese) => format!("此文件是 {}。", package.version),
+            }],
+        ),
+        Prompt::Desktop(version) => (
+            locale.text("Meerkat is ready to update","Meerkat 更新已就绪"),
+            locale.text("Restart now","立即重启"),
+            vec![match locale {
+                Locale::English => format!("Meerkat {version} has been downloaded and verified. Restart now or it will install automatically the next time you open Meerkat."),
+                Locale::Chinese => format!("Meerkat {version} 已下载并通过验证。现在重启即可更新，也可以等到下次启动时自动安装。"),
             }],
         ),
         Prompt::Update(package) => (

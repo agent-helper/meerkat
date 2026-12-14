@@ -81,11 +81,11 @@ cat install.sh | sh
 diff -u <(printf 'install-service --auto-start on\nstart\n') "$calls"
 : > "$calls"
 cat install.sh | sh -s -- update
-diff -u <(echo upgrade) "$calls"
+diff -u <(echo setup) "$calls"
 : > "$calls"
 if fail_command=install-service sh install.sh; then exit 1; fi
 diff -u <(echo 'install-service --auto-start on') "$calls"
-if fail_command=upgrade sh install.sh update; then exit 1; fi
+if fail_command=setup sh install.sh update; then exit 1; fi
 : > "$calls"
 mkdir -p "$(dirname "$marker")"
 touch "$marker"
@@ -98,7 +98,7 @@ import errno
 import sys
 from pathlib import Path
 
-for answer, expected in [(b"\n", ""), (b"n\n", ""), (b"y\n", "upgrade\n")]:
+for answer, expected in [(b"\n", ""), (b"n\n", ""), (b"y\n", "setup\n")]:
     pid, tty = pty.fork()
     if pid == 0:
         os.execl("/bin/sh", "sh", "-c", 'stty sane && cat "$1" | sh', "test", sys.argv[1])

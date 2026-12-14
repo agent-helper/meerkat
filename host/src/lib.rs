@@ -12,6 +12,7 @@ mod logging;
 pub mod serve;
 #[cfg(unix)]
 mod signals;
+pub mod update;
 
 /// This program's version as install manifests and service registrations record it: the
 /// package version, plus `+<build id>` when the build sets `MEERKAT_HOST_BUILD_ID`.

@@ -160,7 +160,7 @@ enum Command {
         #[command(flatten)]
         stopping: Stopping,
     },
-    /// Replace the installed Host with this program; refused while the Host is busy.
+    /// Download and verify the newest compatible GitHub release for the service or standalone CLI.
     Upgrade {
         #[command(flatten)]
         instance: Instance,
@@ -384,6 +384,14 @@ fn manage(command: Command) -> Result<ExitCode, CommandError> {
                 StartOutcome::AlreadyRunning { .. } => "Already running:",
             };
             println!("{verb} the Host (run {}).", started.ready.epoch);
+            if !cfg!(debug_assertions)
+                && instance.config_dir.is_none()
+                && let Ok(manager) = manager()
+                && let Ok(status) = manager.inspect(&spec(&instance)?)
+                && let Some(program) = status.program
+            {
+                meerkat_host_cli::update::notice(&program.version);
+            }
         }
         Command::Stop {
             instance,
@@ -407,9 +415,11 @@ fn manage(command: Command) -> Result<ExitCode, CommandError> {
             println!("Restarted the Host (run {}).", started.ready.epoch);
         }
         Command::Upgrade { instance } => {
-            let source = this_program()?;
-            let version = meerkat_host_cli::version();
-            match commands::upgrade(&manager()?, &spec(&instance)?, &source, version)? {
+            let Some(outcome) = meerkat_host_cli::update::upgrade(&manager()?, &spec(&instance)?)?
+            else {
+                return Ok(ExitCode::SUCCESS);
+            };
+            match outcome {
                 UpgradeOutcome::Upgraded { from, to, ready } => {
                     println!(
                         "Upgraded the Host from {from} to {to} (run {}).",

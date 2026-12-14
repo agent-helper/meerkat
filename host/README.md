@@ -36,7 +36,9 @@ CLI 与 desktop 共用安装清单、锁和默认实例；同一用户的所有�
 手动替换已安装的 Host：把新文件放在 `host/bin/` 同目录下的临时名，再 `mv` 覆盖 `host/bin/meerkat-host`，然后重启
 （desktop 的 owner 设备用“重启”，或 `meerkat-host restart`）。不要原地覆盖正在运行的文件：Linux 报 `Text file busy`，
 macOS 上运行中的 Host 会因签名失效被系统杀掉，Windows 须先把旧文件改名或先停止 Host。
-等价做法是运行新文件的 `meerkat-host upgrade`。
+运行已验证的新文件的 `meerkat-host setup` 可安装并启动该版本。
+
+正式版默认实例的前台 `serve` 和手动 `start` 会检查 GitHub Releases 并提示新版。运行 `meerkat-host upgrade` 获取协议兼容的最新稳定版，验证签名清单及各文件 SHA-256 后升级。已安装服务沿用维护流程，停止的服务保持停止。未安装服务时更新当前 CLI 文件，已运行的前台进程需手动重启。
 
 ## 管理
 

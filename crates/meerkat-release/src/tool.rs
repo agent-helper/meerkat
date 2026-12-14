@@ -165,7 +165,7 @@ fn checksum_line(path: &str) -> Result<Vec<u8>, ReleaseError> {
     Ok(format!("{}  {name}\n", crate::manifest::sha256_hex(&bytes)).into_bytes())
 }
 
-fn verify_asset(path: &str, keys: &[[u8; 32]]) -> Result<String, ReleaseError> {
+pub fn verify_asset(path: &str, keys: &[[u8; 32]]) -> Result<String, ReleaseError> {
     let sig_path = format!("{path}.sig");
     let sig = std::fs::read(&sig_path).map_err(|e| io(&sig_path, e))?;
     crate::signature::verify_signature(&checksum_line(path)?, &sig, keys)?;

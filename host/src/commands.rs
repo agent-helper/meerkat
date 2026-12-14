@@ -36,6 +36,8 @@ impl From<StopError> for CommandError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
+    #[error("GitHub update failed: {0}")]
+    Update(String),
     #[error("relay trust: {0}")]
     RelayTrust(std::io::Error),
     #[error("trusted directories: {0}")]

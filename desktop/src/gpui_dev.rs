@@ -735,6 +735,12 @@ impl Conversation {
         })
         .detach();
         let dispatch_events = sender.clone();
+        if !state.configuration_load_failed
+            && let Some(root) = state.config_path.parent()
+            && crate::update::enabled(root)
+        {
+            crate::update::check(root.to_owned(), sender.clone());
+        }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             state.buddy = Some(crate::buddy::Devices::new(sender.clone()));
@@ -1547,6 +1553,11 @@ impl Conversation {
         }
         if quit {
             self.state.flush();
+            if self.state.restart_for_update
+                && let Err(e) = crate::update::relaunch()
+            {
+                log::error!("Cannot restart Meerkat: {e}");
+            }
             #[cfg(not(target_os = "macos"))]
             cx.quit();
             return;

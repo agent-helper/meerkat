@@ -5789,6 +5789,7 @@ dependencies = [
  "meerkat-connectivity",
  "meerkat-host",
  "meerkat-protocol",
+ "meerkat-release",
  "meerkat-service-manager",
  "qrcode",
  "serde_json",

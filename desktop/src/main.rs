@@ -30,6 +30,7 @@ mod system;
 mod theme;
 mod tray;
 mod ui_support;
+mod update;
 #[cfg(target_os = "windows")]
 mod windows_file_dialog;
 #[cfg(target_os = "windows")]
@@ -98,6 +99,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|error| format!("Cannot initialize Meerkat logging: {error}"))?;
     log::info!("Meerkat {} starting", env!("CARGO_PKG_VERSION"));
     log::debug!("Config directory: {}", directory.display());
+    if update::enabled(&directory) {
+        match update::apply(&directory) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(e) => log::error!("Cannot install desktop update: {e}"),
+        }
+    }
     let activation = instance
         .listen()
         .inspect_err(|error| log::warn!("Repeated launches cannot open Settings: {error}"))

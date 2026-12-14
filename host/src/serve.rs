@@ -219,6 +219,13 @@ pub fn run(
         }
     };
     log::info!("Listening on {}", paths.endpoint.display());
+    if !cfg!(debug_assertions) && paths.is_default && !options.supervised {
+        let _ = std::thread::Builder::new()
+            .name("host-update".into())
+            .spawn(|| {
+                crate::update::notice(crate::version());
+            });
+    }
     let cause = loop {
         match inbox.recv_timeout(options.endpoint_check) {
             Ok(Event::Stop(signal)) => {

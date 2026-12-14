@@ -26,6 +26,10 @@ Agent 自动发现未覆盖的安装位置可在 **设置 → 主机 → Agent �
 
 macOS 和 Windows 也可以单独安装 Host，见[各平台安装命令](../README.md#安装独立-host)。
 
+## 桌面自动更新
+
+macOS 与 Windows 正式版使用默认配置启动时，会在后台检查 GitHub Releases，下载并验证新版桌面安装包。选择「立即重启」可马上更新。选择「下次启动时更新」或关闭提示后，完整退出再启动即可离线安装已下载的版本。仅关闭主窗口会保留托盘进程。随包 Host 仍需单独确认更新。
+
 ## Linux 服务器
 
 Linux x86_64 运行无图形界面的 Host，使用 macOS 桌面端或 iPhone 操作会话。发布文件要求 glibc 2.34 或更新版本，服务由 systemd 用户实例管理。
@@ -36,7 +40,7 @@ Linux x86_64 运行无图形界面的 Host，使用 macOS 桌面端或 iPhone �
 curl -fsSL https://raw.githubusercontent.com/agent-helper/meerkat/main/host/install.sh | sh
 ```
 
-首次运行会注册并启动当前用户的 `meerkat-host.service`，并启用登录自启。更新时再运行同一条命令，输入 `y` 确认更新，直接回车则跳过。
+首次运行会注册并启动当前用户的 `meerkat-host.service`，并启用登录自启。更新可直接运行下表中的 `upgrade` 命令。
 
 更新沿用 Host 自带的升级流程。有任务运行、排队或等待审批时，请等任务结束后重试。目标机器无法联网时，可在其他机器上下载对应 Release 的 Host、清单和签名，复制到目标机器后按[手动安装说明](../host/README.md#发布与安装)验证并安装。
 
@@ -52,6 +56,7 @@ host_cli="${XDG_DATA_HOME:-$HOME/.local/share}/Meerkat/host/bin/meerkat-host"
 
 | 命令 | 用途 |
 | --- | --- |
+| `"$host_cli" upgrade` | 从 GitHub Releases 下载并验证协议兼容的最新稳定版，升级 Host |
 | `"$host_cli" start` / `stop` / `restart` | 启动、停止或重启服务 |
 | `"$host_cli" auto-start on` / `auto-start off` | 开关用户登录自启动 |
 | `"$host_cli" devices` | 查看已配对设备 |

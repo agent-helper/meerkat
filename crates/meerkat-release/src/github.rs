@@ -172,10 +172,28 @@ pub async fn discover(
     revision: u32,
     target: &str,
 ) -> Result<Option<AvailableHost>, FetchError> {
+    discover_after(source, keys, revision, target, None).await
+}
+
+/// Online upgrades use canonical host-v tags as an index to avoid fetching every
+/// historical manifest on startup. Require the signed version to match the index.
+/// With no baseline, discovery still scans all signed versions independent of tags.
+pub async fn discover_after(
+    source: &dyn ReleaseSource,
+    keys: &[[u8; 32]],
+    revision: u32,
+    target: &str,
+    current: Option<HostVersion>,
+) -> Result<Option<AvailableHost>, FetchError> {
     if keys.is_empty() {
         return Err(FetchError::NoTrustedKeys);
     }
-    let releases = source.list().await?;
+    let mut releases = source.list().await?;
+    let tag_version = |r: &GithubRelease| HostVersion::parse(r.tag_name.strip_prefix(TAG_PREFIX)?);
+    if let Some(current) = current {
+        releases.retain(|r| tag_version(r).is_some_and(|v| v > current));
+        releases.sort_by_key(|r| std::cmp::Reverse(tag_version(r)));
+    }
     let mut scan = Scan::default();
     let mut best: Option<(HostVersion, AvailableHost)> = None;
     for release in releases.iter().filter(|r| eligible(r)) {
@@ -186,6 +204,9 @@ pub async fn discover(
         let Some(version) = HostVersion::parse(&verified.manifest.version) else {
             continue;
         };
+        if current.is_some() && Some(version) != tag_version(release) {
+            continue;
+        }
         if best.as_ref().is_some_and(|(chosen, _)| *chosen >= version) {
             continue;
         }
@@ -202,6 +223,9 @@ pub async fn discover(
                 manifest: verified.manifest,
                 assets,
             };
+            if current.is_some() {
+                return Ok(Some(available));
+            }
             best = Some((version, available));
         }
     }
@@ -547,6 +571,28 @@ mod tests {
         w.fake.releases = Ok(vec![]);
         assert_eq!(discover(&w.fake, &[w.key], 3, DARWIN).await, Ok(None));
         assert_eq!(find_by_sha256(&w.fake, &[w.key], &wanted).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn upgrade_skips_old_manifests_and_stops_at_newest_signed_match() {
+        let mut w = World::new();
+        let older = w.release("host-v0.9.0", &manifest_for("0.9.0", 3, &[DARWIN]), None);
+        let wrong = w.release("host-v0.12.0", &manifest_for("0.3.0", 3, &[DARWIN]), None);
+        let latest = w.release("host-v0.10.0", &manifest_for("0.10.0", 3, &[DARWIN]), None);
+        w.fake.releases = Ok(vec![older, wrong, latest]);
+        let found = discover_after(&w.fake, &[w.key], 3, DARWIN, HostVersion::parse("0.8.0"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.manifest.version, "0.10.0");
+        assert_eq!(w.fake.requests.load(Ordering::Relaxed), 5);
+        assert!(
+            discover_after(&w.fake, &[w.key], 3, DARWIN, HostVersion::parse("0.12.0"))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(w.fake.requests.load(Ordering::Relaxed), 6);
     }
 
     #[tokio::test]

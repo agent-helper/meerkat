@@ -146,6 +146,7 @@ impl State {
         }
         match choice {
             QuitChoice::Cancel => {
+                self.restart_for_update = false;
                 self.quit = QuitFlow::None;
                 self.hosts.cancel_busy();
                 false

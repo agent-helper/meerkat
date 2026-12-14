@@ -19,7 +19,7 @@ pub use signature::{TRUSTED_KEYS, verify_manifest};
 pub use version::HostVersion;
 
 /// GitHub repository that publishes Host releases (tags `host-v<version>`).
-pub const RELEASE_REPO: &str = "fukco/meerkat";
+pub const RELEASE_REPO: &str = "agent-helper/meerkat";
 pub const MANIFEST_NAME: &str = "meerkat-host-manifest.json";
 pub const SIGNATURE_NAME: &str = "meerkat-host-manifest.json.sig";
 pub const TARGETS: [&str; 3] = [

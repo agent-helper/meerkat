@@ -72,7 +72,7 @@ class Program {
 
     & $installer
     & $installer update
-    if ((Get-Content $env:MEERKAT_TEST_CALLS -Raw) -cne "install-service --auto-start on`nstart`nupgrade`n") {
+    if ((Get-Content $env:MEERKAT_TEST_CALLS -Raw) -cne "install-service --auto-start on`nstart`nsetup`n") {
         throw 'Unexpected Host commands.'
     }
     Remove-Item $env:MEERKAT_TEST_CALLS

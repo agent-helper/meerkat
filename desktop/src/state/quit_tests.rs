@@ -249,3 +249,19 @@ fn settings_cancel_while_asked_drops_the_quit() {
     assert_eq!(state.quit, QuitFlow::None);
     assert!(matches!(state.hosts.local_setup, LocalSetup::Ready { .. }));
 }
+
+#[test]
+fn desktop_update_waits_for_normal_quit_and_respects_cancel() {
+    let (mut state, _dir) = stopping_connected();
+    state.apply(Action::DesktopUpdateReady("2.0.0".into()));
+    assert!(!state.apply(Action::DesktopUpdateChoice(false)));
+    assert!(!state.restart_for_update);
+    assert!(setups(&mut state).is_empty());
+    state.apply(Action::DesktopUpdateReady("2.1.0".into()));
+    assert!(!state.apply(Action::DesktopUpdateChoice(true)));
+    assert!(state.restart_for_update);
+    assert_eq!(setups(&mut state), [stop(false)]);
+    busy(&mut state);
+    assert!(!state.apply(Action::QuitChoice(QuitChoice::Cancel)));
+    assert!(!state.restart_for_update);
+}

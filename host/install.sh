@@ -120,7 +120,7 @@ if entry["sha256"] != digest.hexdigest() or (work / "sha256").read_text().strip(
 PYVERIFY
 chmod 700 "$binary"
 if [ "$action" = update ]; then
-    "$binary" upgrade
+    "$binary" setup
 else
     "$binary" install-service --auto-start on
     "$binary" start

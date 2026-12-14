@@ -61,7 +61,7 @@ try {
     }
     $cli = Join-Path $work.FullName 'meerkat-host.exe'
     if ($Action -eq 'update') {
-        & $cli upgrade
+        & $cli setup
     } else {
         & $cli install-service --auto-start on
         if ($LASTEXITCODE -eq 0) { & $cli start }

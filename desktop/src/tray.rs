@@ -53,6 +53,8 @@ pub enum Action {
     InstallBundledHost,
     HostUpdateNoticeShown(String),
     DismissHostUpdateNotice,
+    DesktopUpdateReady(String),
+    DesktopUpdateChoice(bool),
     UpdateHostFromNotice,
     /// Gets a Host program: bundled, from a file, a staged file the user confirmed, or
     /// a staged one declined (dropped).

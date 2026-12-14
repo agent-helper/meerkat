@@ -379,6 +379,8 @@ pub struct State {
     pub quit: QuitFlow,
     /// The main window's answer ended the quit flow: the root exits (it alone can).
     pub quit_ready: bool,
+    pub desktop_update: Option<String>,
+    pub restart_for_update: bool,
     /// What the Settings window and the project dialogs asked of the local Host.
     pub(crate) settings_client: settings::SettingsClient,
 }
@@ -522,6 +524,8 @@ impl State {
             local_host_prepare_attempted: false,
             quit: Default::default(),
             quit_ready: false,
+            desktop_update: None,
+            restart_for_update: false,
             settings_client: Default::default(),
         };
         state.restore_workspace();
@@ -1866,6 +1870,13 @@ impl State {
                 self.desktop_snapshot = None;
                 self.desktop_restore = None;
                 self.changed();
+            }
+            Action::DesktopUpdateReady(version) => self.desktop_update = Some(version),
+            Action::DesktopUpdateChoice(restart) => {
+                if self.desktop_update.take().is_some() && restart && self.quit == QuitFlow::None {
+                    self.restart_for_update = true;
+                    return self.request_quit();
+                }
             }
             Action::Quit => return self.request_quit(),
             // The system ends the session: nothing is asked, the Host is left running.
