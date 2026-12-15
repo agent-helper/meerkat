@@ -4,6 +4,7 @@ mod activity;
 mod answers;
 mod approval;
 mod attention;
+mod cloud_account;
 mod code_theme;
 mod composer_bar;
 mod devices;
@@ -648,6 +649,7 @@ struct WorkspaceHistoryFilter {
 
 struct Conversation {
     state: State,
+    cloud_account: Entity<cloud_account::Account>,
     worker: Option<HostWorker>,
     panes: HashMap<Selection, Pane>,
     send_flights: HashMap<Selection, send_motion::Flight>,
@@ -763,6 +765,13 @@ impl Conversation {
                     }
                 });
         }
+        let cloud_account = cx.new(|_| {
+            cloud_account::Account::new(setup.as_ref().ok().map(|setup| {
+                crate::cloud_account::LocalHost {
+                    config_dir: setup.spec.config_dir.clone(),
+                }
+            }))
+        });
         let mut check_at_startup = false;
         let worker = setup.and_then(|setup| {
             state.hosts.dev_command = crate::host_setup::dev_command(&setup.spec);
@@ -986,6 +995,7 @@ impl Conversation {
         peer_inputs.sync(&state, window, cx);
         let mut view = Self {
             state,
+            cloud_account,
             worker,
             panes: HashMap::new(),
             send_flights: HashMap::new(),
@@ -4951,97 +4961,111 @@ impl Conversation {
                                     });
                                 }
                                 let appearance_view = entity.clone();
-                                menu.min_w(px(248.))
-                                    .check_side(gpui_kit::component::Side::Right)
-                                    .submenu_with_icon(
-                                        Some(gpui_kit::component::Icon::new(
-                                            gpui_kit::assets::IconName::Gauge,
-                                        )),
-                                        locale.text("Usage", "用量"),
-                                        window,
-                                        cx,
-                                        move |menu, window, cx| {
-                                            if let Some(view) = usage_view.upgrade() {
-                                                let weak = usage_view.clone();
-                                                let mut previous =
-                                                    usage_snapshot(&view.read(cx).state);
-                                                cx.observe_in(
-                                                    &view,
-                                                    window,
-                                                    move |menu, view, window, cx| {
-                                                        let next =
-                                                            usage_snapshot(&view.read(cx).state);
-                                                        if next != previous {
-                                                            previous = next;
-                                                            menu.rebuild(
-                                                                window,
-                                                                cx,
-                                                                |menu, _, cx| {
-                                                                    usage_menu(
-                                                                        menu, &weak, locale, cx,
-                                                                    )
-                                                                },
-                                                            );
-                                                        }
-                                                    },
+                                let menu = menu
+                                    .min_w(px(248.))
+                                    .check_side(gpui_kit::component::Side::Right);
+                                let menu = if crate::cloud_account::configured_origin().is_some() {
+                                    let account_view = entity.clone();
+                                    menu.item(
+                                        PopupMenuItem::new("Meerkat Cloud…")
+                                            .icon(IconName::User)
+                                            .on_click(move |_, window, cx| {
+                                                if let Some(view) = account_view.upgrade() {
+                                                    let account =
+                                                        view.read(cx).cloud_account.clone();
+                                                    window.defer(cx, move |window, cx| {
+                                                        cloud_account::open(
+                                                            account, locale, window, cx,
+                                                        );
+                                                    });
+                                                }
+                                            }),
+                                    )
+                                    .separator()
+                                } else {
+                                    menu
+                                };
+                                menu.submenu_with_icon(
+                                    Some(gpui_kit::component::Icon::new(
+                                        gpui_kit::assets::IconName::Gauge,
+                                    )),
+                                    locale.text("Usage", "用量"),
+                                    window,
+                                    cx,
+                                    move |menu, window, cx| {
+                                        if let Some(view) = usage_view.upgrade() {
+                                            let weak = usage_view.clone();
+                                            let mut previous = usage_snapshot(&view.read(cx).state);
+                                            cx.observe_in(
+                                                &view,
+                                                window,
+                                                move |menu, view, window, cx| {
+                                                    let next = usage_snapshot(&view.read(cx).state);
+                                                    if next != previous {
+                                                        previous = next;
+                                                        menu.rebuild(window, cx, |menu, _, cx| {
+                                                            usage_menu(menu, &weak, locale, cx)
+                                                        });
+                                                    }
+                                                },
+                                            )
+                                            .detach();
+                                        }
+                                        usage_menu(menu, &usage_view, locale, cx)
+                                    },
+                                )
+                                .submenu_with_icon(
+                                    Some(gpui_kit::component::Icon::new(
+                                        gpui_kit::assets::IconName::Sun,
+                                    )),
+                                    locale.text("Appearance", "外观"),
+                                    window,
+                                    cx,
+                                    move |mut menu, _, _| {
+                                        for mode in [
+                                            Appearance::System,
+                                            Appearance::Light,
+                                            Appearance::Dark,
+                                        ] {
+                                            menu = menu.item(
+                                                app_menu_action(
+                                                    &appearance_view,
+                                                    mode.label(locale),
+                                                    DesktopAction::SetAppearance(mode),
                                                 )
-                                                .detach();
-                                            }
-                                            usage_menu(menu, &usage_view, locale, cx)
-                                        },
+                                                .checked(mode == appearance),
+                                            );
+                                        }
+                                        menu
+                                    },
+                                )
+                                .item(
+                                    app_menu_action(
+                                        &entity,
+                                        locale.text("Show sidebar", "显示侧边栏"),
+                                        DesktopAction::SetShowHistory(!show_history),
                                     )
-                                    .submenu_with_icon(
-                                        Some(gpui_kit::component::Icon::new(
-                                            gpui_kit::assets::IconName::Sun,
-                                        )),
-                                        locale.text("Appearance", "外观"),
-                                        window,
-                                        cx,
-                                        move |mut menu, _, _| {
-                                            for mode in [
-                                                Appearance::System,
-                                                Appearance::Light,
-                                                Appearance::Dark,
-                                            ] {
-                                                menu = menu.item(
-                                                    app_menu_action(
-                                                        &appearance_view,
-                                                        mode.label(locale),
-                                                        DesktopAction::SetAppearance(mode),
-                                                    )
-                                                    .checked(mode == appearance),
-                                                );
-                                            }
-                                            menu
-                                        },
+                                    .icon(IconName::PanelLeft)
+                                    .checked(show_history)
+                                    .disabled(!can_toggle_history),
+                                )
+                                .item(
+                                    app_menu_action(
+                                        &entity,
+                                        locale.text("Status Monitor…", "状态监控…"),
+                                        DesktopAction::ToggleStatusMonitor,
                                     )
-                                    .item(
-                                        app_menu_action(
-                                            &entity,
-                                            locale.text("Show sidebar", "显示侧边栏"),
-                                            DesktopAction::SetShowHistory(!show_history),
-                                        )
-                                        .icon(IconName::PanelLeft)
-                                        .checked(show_history)
-                                        .disabled(!can_toggle_history),
+                                    .icon(gpui_kit::assets::IconName::Activity),
+                                )
+                                .item(
+                                    app_menu_action(
+                                        &entity,
+                                        locale.text("Settings…", "设置…"),
+                                        DesktopAction::Settings,
                                     )
-                                    .item(
-                                        app_menu_action(
-                                            &entity,
-                                            locale.text("Status Monitor…", "状态监控…"),
-                                            DesktopAction::ToggleStatusMonitor,
-                                        )
-                                        .icon(gpui_kit::assets::IconName::Activity),
-                                    )
-                                    .item(
-                                        app_menu_action(
-                                            &entity,
-                                            locale.text("Settings…", "设置…"),
-                                            DesktopAction::Settings,
-                                        )
-                                        .action(Box::new(WorkspaceCommand::ToggleSettings))
-                                        .icon(gpui_kit::assets::IconName::Settings),
-                                    )
+                                    .action(Box::new(WorkspaceCommand::ToggleSettings))
+                                    .icon(gpui_kit::assets::IconName::Settings),
+                                )
                             }),
                     ),
                 )

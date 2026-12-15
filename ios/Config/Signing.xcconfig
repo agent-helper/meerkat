@@ -4,4 +4,5 @@
 DEVELOPMENT_TEAM =
 PRODUCT_BUNDLE_IDENTIFIER = com.agent-meerkat.meerkat
 
+#include? "../WechatSDK.xcconfig"
 #include? "Local.xcconfig"

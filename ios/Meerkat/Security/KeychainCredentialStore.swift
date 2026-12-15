@@ -129,6 +129,24 @@ struct KeychainCredentialStore: CredentialStore {
     }
 }
 
+extension KeychainCredentialStore {
+    func loadAccountToken() throws -> String? {
+        guard let data = try read("session") else { return nil }
+        guard let token = String(data: data, encoding: .utf8), !token.isEmpty else {
+            throw KeychainError.invalidRecord
+        }
+        return token
+    }
+
+    func saveAccountToken(_ token: String) throws {
+        try write(Data(token.utf8), to: "session")
+    }
+
+    func deleteAccountToken() throws {
+        try delete("session")
+    }
+}
+
 enum KeychainError: Error {
     case status(OSStatus)
     case secureEnclaveUnavailable

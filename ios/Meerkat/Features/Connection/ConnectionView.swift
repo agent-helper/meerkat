@@ -693,6 +693,7 @@ private struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                CloudAccountSection()
 
                 Section("主题") {
                     Menu {

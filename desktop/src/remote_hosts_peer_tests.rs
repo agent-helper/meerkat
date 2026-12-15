@@ -148,6 +148,44 @@ async fn desktop_pairs_two_hosts_shares_endpoint_and_reconnects_with_original_hi
 }
 
 #[tokio::test]
+async fn cloud_sign_out_preserves_a_live_self_hosted_connection_and_pairing() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = host(directory.path());
+    let env = FakeRemote::new(Vec::new()).env();
+    let record = pair(
+        &env,
+        request(invitation(&host, DeviceRole::Owner, false).await),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    let client = connect(&env, prepare_endpoint(&env, &record).await.unwrap())
+        .await
+        .unwrap();
+    let network_account = endpoint_account(&env.account);
+    let before = (
+        env.store.load(&env.account).unwrap().unwrap(),
+        env.store.load(&network_account).unwrap().unwrap(),
+    );
+    read(&client).await;
+    tokio::task::spawn_blocking(crate::cloud_account::logout_with_test_session)
+        .await
+        .unwrap();
+
+    read(&client).await;
+    assert!(!client.peer_resources().unwrap().connection.is_closed());
+    assert_eq!(env.store.load(&env.account).unwrap(), Some(before.0));
+    assert_eq!(env.store.load(&network_account).unwrap(), Some(before.1));
+    client.close();
+
+    let reconnected = connect(&env, prepare_endpoint(&env, &record).await.unwrap())
+        .await
+        .unwrap();
+    read(&reconnected).await;
+    reconnected.close();
+}
+
+#[tokio::test]
 async fn desktop_pairs_using_the_authenticated_service_name() {
     let dir = tempfile::tempdir().unwrap();
     let host = host(dir.path());

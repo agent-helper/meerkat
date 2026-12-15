@@ -5609,6 +5609,7 @@ dependencies = [
 name = "meerkat"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "block2 0.6.2",
  "dirs 7.0.0",
  "dispatch2",
@@ -5636,7 +5637,9 @@ dependencies = [
  "prost",
  "qrcode",
  "raw-window-handle",
+ "reqwest 0.13.5",
  "ring",
+ "rustls",
  "serde",
  "serde_json",
  "sysinfo",
@@ -5646,6 +5649,8 @@ dependencies = [
  "tray-icon",
  "unicode-width 0.2.3",
  "url",
+ "uuid",
+ "webpki-roots",
  "windows 0.62.2",
  "windows-registry 0.6.1",
  "windows-sys 0.61.2",
@@ -5773,6 +5778,7 @@ dependencies = [
  "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
  "url",
+ "uuid",
  "windows-sys 0.61.2",
  "zstd",
 ]
@@ -8486,6 +8492,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",

@@ -7,8 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C10DA0000000000000000005 /* WeChatAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10DA0000000000000000004 /* WeChatAuthorization.swift */; };
+		C10DA0000000000000000007 /* AppleAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10DA0000000000000000006 /* AppleAuthorization.swift */; };
 		000000000000000000000005 /* MeerkatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* MeerkatApp.swift */; };
 		000000000000000000000006 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* ConnectionView.swift */; };
+		C10DA0000000000000000002 /* CloudAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10DA0000000000000000001 /* CloudAccount.swift */; };
 		000000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* Assets.xcassets */; };
 		00000000000000000000001F /* MeerkatKit in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000001E /* MeerkatKit */; };
 		000000000000000000000021 /* SecureEnclaveSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000020 /* SecureEnclaveSigner.swift */; };
@@ -42,8 +45,12 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		C10DA0000000000000000004 /* WeChatAuthorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeChatAuthorization.swift; sourceTree = "<group>"; };
+		C10DA0000000000000000006 /* AppleAuthorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAuthorization.swift; sourceTree = "<group>"; };
+		C10DA0000000000000000003 /* WechatSDK.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WechatSDK.xcconfig; sourceTree = SOURCE_ROOT; };
 		000000000000000000000001 /* MeerkatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeerkatApp.swift; sourceTree = "<group>"; };
 		000000000000000000000002 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		C10DA0000000000000000001 /* CloudAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccount.swift; sourceTree = "<group>"; };
 		000000000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		000000000000000000000004 /* Meerkat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Meerkat.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000020 /* SecureEnclaveSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureEnclaveSigner.swift; sourceTree = "<group>"; };
@@ -104,6 +111,9 @@
 			children = (
 				00000000000000000000002C /* ConnectionStatusView.swift */,
 				000000000000000000000002 /* ConnectionView.swift */,
+				C10DA0000000000000000001 /* CloudAccount.swift */,
+				C10DA0000000000000000004 /* WeChatAuthorization.swift */,
+				C10DA0000000000000000006 /* AppleAuthorization.swift */,
 				000000000000000000000076 /* HostSwitcherView.swift */,
 			);
 			path = Connection;
@@ -302,6 +312,9 @@
 				000000000000000000000069 /* ToolActivityViews.swift in Sources */,
 				000000000000000000000005 /* MeerkatApp.swift in Sources */,
 				000000000000000000000006 /* ConnectionView.swift in Sources */,
+				C10DA0000000000000000002 /* CloudAccount.swift in Sources */,
+				C10DA0000000000000000005 /* WeChatAuthorization.swift in Sources */,
+				C10DA0000000000000000007 /* AppleAuthorization.swift in Sources */,
 				000000000000000000000021 /* SecureEnclaveSigner.swift in Sources */,
 				000000000000000000000023 /* KeychainCredentialStore.swift in Sources */,
 				000000000000000000000025 /* DeviceInfo+Current.swift in Sources */,

@@ -55,6 +55,22 @@ final class PeerMobileInteropTests: XCTestCase {
             // Control remains healthy after both refusals, on this same session.
             _ = try await controller.bridge.send(.control(Meerkat_V1_ControlRequest.with { $0.options = .init() }), timeout: .seconds(5))
             if case .direct = controller.currentRoute {} else { XCTFail("expected actual selected direct route") }
+            let preLogoutPairing = store.records
+            let preLogoutKey = store.secret
+            var cloudToken: String? = "fixture-cloud-token"
+            let account = CloudAccountAPI(origin: URL(string: "https://accounts.example.com")!) { request in
+                XCTAssertEqual(request.url?.path, "/v1/logout")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-cloud-token")
+                return (Data(), HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 204,
+                                                httpVersion: nil, headerFields: nil)!)
+            }
+            try await account.signOut(bearer: try XCTUnwrap(cloudToken)) { cloudToken = nil }
+            XCTAssertNil(cloudToken)
+            XCTAssertEqual(store.records, preLogoutPairing)
+            XCTAssertEqual(store.secret, preLogoutKey)
+            if case .direct = controller.currentRoute {} else { XCTFail("cloud logout changed the direct route") }
+            _ = try await controller.bridge.send(.control(Meerkat_V1_ControlRequest.with { $0.options = .init() }),
+                                                 timeout: .seconds(5))
 
             let deviceID = store.records.last?.deviceID
             controller.deactivate()

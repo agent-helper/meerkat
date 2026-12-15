@@ -5,6 +5,7 @@
 mod assets;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod buddy;
+mod cloud_account;
 #[cfg(feature = "diagnostics")]
 mod diagnostics;
 mod drafts;

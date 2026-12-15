@@ -7,6 +7,7 @@ struct MeerkatApp: App {
     @AppStorage("appearancePreference") private var appearancePreference = AppearancePreference.system.rawValue
     @State private var connection = ConnectionController(store: KeychainCredentialStore(),
                                                          device: .current, visibilityDefaults: .standard)
+    @State private var cloudAccount = CloudAccount()
     @State private var translationLanguages = TranslationLanguages()
 
     init() {
@@ -21,6 +22,9 @@ struct MeerkatApp: App {
         WindowGroup {
             ConnectionView()
                 .environment(connection)
+                .environment(cloudAccount)
+                .onOpenURL { cloudAccount.handleOpenURL($0) }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { cloudAccount.handleActivity($0) }
                 .environment(translationLanguages)
                 .modifier(ConversationImagesHost(bridge: connection.bridge, sourceFilter: connection.sessionSourceFilter))
                 .task { await translationLanguages.load() }

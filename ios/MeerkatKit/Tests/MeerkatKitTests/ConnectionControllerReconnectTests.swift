@@ -24,6 +24,34 @@ final class ConnectionControllerReconnectTests: XCTestCase {
         XCTAssertEqual(deviceID, "device")
         XCTAssertEqual(store.networkCreates, 0); c.deactivate()
     }
+    func testCloudSignOutPreservesTheHostConnectionAndPairing() async throws {
+        let (connection, store, connector) = try fixture()
+        connection.activate()
+        defer { connection.deactivate() }
+        await eventually { connection.phase.looksConnected }
+        let records = store.records, secret = store.secret, transport = connector.transport
+        var cloudToken: String? = "cloud-session"
+        let api = CloudAccountAPI(origin: URL(string: "https://accounts.example.com")!) { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.url?.path, "/v1/logout")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer cloud-session")
+            return (Data(), HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 204,
+                                            httpVersion: nil, headerFields: nil)!)
+        }
+        try await api.signOut(bearer: try XCTUnwrap(cloudToken)) { cloudToken = nil }
+        XCTAssertNil(cloudToken)
+        XCTAssertTrue(connection.phase.looksConnected)
+        XCTAssertFalse(transport.isClosed)
+        XCTAssertEqual(connector.requests.count, 1)
+        XCTAssertEqual(store.records, records)
+        XCTAssertEqual(store.secret, secret)
+
+        connection.deactivate()
+        connection.activate()
+        await eventually { connector.requests.count == 2 && connection.phase.looksConnected }
+        XCTAssertEqual(store.records, records)
+        XCTAssertEqual(store.networkCreates, 0)
+    }
     func testSystemDeviceInfoRefreshReconnectsWithLatestName() async throws {
         let (c, _, connector) = try fixture(); c.activate()
         await eventually { c.phase.looksConnected }
