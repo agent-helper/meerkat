@@ -17,6 +17,7 @@ let package = Package(
                 linkerSettings: [
                     .linkedFramework("Network"),
                     .linkedFramework("SystemConfiguration"),
+                    .linkedLibrary("resolv"),
                     .linkedFramework("CoreWLAN", .when(platforms: [.macOS])),
                 ]),
         .testTarget(name: "MeerkatIrohTests", dependencies: ["MeerkatIroh"], path: "Tests/Swift"),
