@@ -33,6 +33,7 @@ fn desktop_profile_does_not_grant_controller_management() {
         pb::ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: true,
         },
@@ -53,6 +54,7 @@ fn owner_cannot_advertise_management_the_host_does_not_support() {
         pb::ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: false,
         },
@@ -75,6 +77,7 @@ fn missing_and_unknown_profiles_and_revisions_are_refused() {
                 pb::ServiceCapabilities {
                     github: true,
                     github_icon_refresh: true,
+                    host_metrics: true,
                     desktop: true,
                     management: true
                 }
@@ -93,6 +96,7 @@ fn missing_and_unknown_profiles_and_revisions_are_refused() {
                 pb::ServiceCapabilities {
                     github: true,
                     github_icon_refresh: true,
+                    host_metrics: true,
                     desktop: true,
                     management: true
                 }
@@ -112,6 +116,7 @@ fn unsupported_desktop_is_refused_instead_of_silently_returning_mobile() {
             pb::ServiceCapabilities {
                 github: true,
                 github_icon_refresh: true,
+                host_metrics: true,
                 desktop: false,
                 management: true
             }
@@ -138,6 +143,7 @@ fn opaque_identity_and_request_ids_are_validated() {
                 pb::ServiceCapabilities {
                     github: true,
                     github_icon_refresh: true,
+                    host_metrics: true,
                     desktop: true,
                     management: true
                 }
@@ -156,6 +162,7 @@ fn welcome_roundtrip_keeps_persistent_identity_separate_from_epoch() {
         pb::ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: true,
         },
@@ -204,6 +211,7 @@ fn client_refuses_incomplete_unknown_or_contradictory_welcome() {
         pb::ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: true,
         },

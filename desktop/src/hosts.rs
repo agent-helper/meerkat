@@ -236,6 +236,14 @@ impl ReadModel {
     }
 }
 
+/// Latest on-demand resource metrics read from a Host.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostMetricsState {
+    pub latest: Option<meerkat_protocol::view::HostMetricsView>,
+    pub in_flight: bool,
+    pub error: Option<String>,
+}
+
 /// One Host the desktop uses.
 #[derive(Clone, Debug)]
 pub struct HostSlot {
@@ -252,6 +260,8 @@ pub struct HostSlot {
     pub stopped_here: bool,
     /// What an owner here manages of the Host over the protocol.
     pub manage: RemoteManage,
+    /// Latest on-demand resource metrics read for this Host.
+    pub host_metrics: HostMetricsState,
     /// What the latest connection's device handshake said of the Host's computer: its
     /// name and addresses. Remote Hosts only; kept while it reconnects.
     pub machine: Option<HostMachine>,
@@ -619,6 +629,8 @@ pub struct Hosts {
     operations: BTreeMap<Ticket, OperationRecord>,
     /// Auto-start calls on remote Hosts on their way, to match their replies with.
     auto_start_asks: HashMap<Ticket, HostId>,
+    /// On-demand resource metrics requests in flight.
+    metrics_asks: HashMap<Ticket, HostId>,
     /// The last request State refused to queue.
     pub refused: Option<Refusal>,
     /// Start at login as the manager last reported it.
@@ -1399,6 +1411,7 @@ impl Hosts {
                 // Back (started there, or restarted): what was true of the last run is not.
                 slot.stopped_here = false;
                 slot.manage = RemoteManage::default();
+                slot.host_metrics = HostMetricsState::default();
                 slot.machine = machine;
             }
             None => {
@@ -1413,6 +1426,7 @@ impl Hosts {
                         watch_error: None,
                         stopped_here: false,
                         manage: RemoteManage::default(),
+                        host_metrics: HostMetricsState::default(),
                         machine,
                         usage_prefetch: None,
                         watched: Vec::new(),
@@ -1523,6 +1537,72 @@ impl Hosts {
             host_id,
             ClientOperation::Service(ServiceOperation::SetAutoStart(enabled)),
         );
+    }
+
+    /// Whether a connected Host advertises on-demand resource metrics support.
+    #[cfg(test)]
+    pub fn host_metrics_supported(&self, host_id: &HostId) -> bool {
+        self.slots
+            .get(host_id)
+            .is_some_and(|slot| slot.client.welcome.capabilities.host_metrics)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_host_metrics_supported(&mut self, host_id: &HostId, supported: bool) {
+        if let Some(slot) = self.slots.get_mut(host_id) {
+            slot.client.welcome.capabilities.host_metrics = supported;
+        }
+    }
+
+    /// Latest resource metrics state for `host_id`.
+    #[cfg(test)]
+    pub fn host_metrics(&self, host_id: &HostId) -> Option<&HostMetricsState> {
+        self.slots.get(host_id).map(|slot| &slot.host_metrics)
+    }
+
+    /// Requests one on-demand resource metrics sample from `host_id`.
+    /// Skips offline Hosts, Hosts without the `host_metrics` capability, and Hosts with a
+    /// request already in flight.
+    pub fn request_host_metrics(&mut self, host_id: &HostId) -> bool {
+        let can_ask = self.online(host_id).ok().is_some_and(|slot| {
+            slot.client.welcome.capabilities.host_metrics && !slot.host_metrics.in_flight
+        });
+        if !can_ask {
+            return false;
+        }
+        let Ok(ticket) = self.submit(host_id, ClientOperation::ReadHostMetrics) else {
+            return false;
+        };
+        if let Some(slot) = self.slots.get_mut(host_id) {
+            slot.host_metrics.in_flight = true;
+        }
+        self.metrics_asks.insert(ticket, host_id.clone());
+        true
+    }
+
+    fn host_metrics_replied(&mut self, host_id: &HostId, status: &OperationStatus) {
+        let Some(slot) = self.slots.get_mut(host_id) else {
+            return;
+        };
+        slot.host_metrics.in_flight = false;
+        match status {
+            OperationStatus::Replied(payload) => {
+                if let ClientReplyPayload::HostMetrics(metrics) = payload.as_ref() {
+                    slot.host_metrics.latest = Some(**metrics);
+                    slot.host_metrics.error = None;
+                }
+            }
+            OperationStatus::Failed(failure) => {
+                slot.host_metrics.error = Some(failure.message.clone());
+            }
+            OperationStatus::NotSent(reason) => {
+                slot.host_metrics.error = Some(format!("{reason:?}"));
+            }
+            OperationStatus::Error(text) => {
+                slot.host_metrics.error = Some(text.clone());
+            }
+            _ => {}
+        }
     }
 
     /// What an auto-start call on a remote Host came to.
@@ -1673,6 +1753,7 @@ impl Hosts {
                 }
                 slot.connection_state = ConnectionState::Reconnecting;
                 slot.disconnected = Some(reason);
+                slot.host_metrics.in_flight = false;
                 slot.read_model.mark_stale();
             }
             ClientUpdate::Incompatible { reason } => {
@@ -1680,6 +1761,7 @@ impl Hosts {
                     machine.route = meerkat_client::HostRoute::Unknown;
                 }
                 slot.connection_state = ConnectionState::Incompatible;
+                slot.host_metrics.in_flight = false;
                 slot.read_model.mark_stale();
                 // Not set up again by itself: that would only find the same Host.
                 if local {
@@ -1692,6 +1774,7 @@ impl Hosts {
                 }
                 slot.connection_state = ConnectionState::Unauthorized;
                 slot.disconnected = Some(reason);
+                slot.host_metrics.in_flight = false;
                 slot.read_model.mark_stale();
             }
         }
@@ -1767,9 +1850,12 @@ impl Hosts {
                 }
             }
         };
+        let status = record.status.clone();
         if self.auto_start_asks.remove(&ticket).is_some() {
-            let status = record.status.clone();
             self.auto_start_replied(host_id, &status);
+        }
+        if self.metrics_asks.remove(&ticket).is_some() {
+            self.host_metrics_replied(host_id, &status);
         }
     }
 

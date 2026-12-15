@@ -51,6 +51,7 @@ mod tabs;
 mod tabs_tests;
 mod workspace;
 pub use settings_page::{HostTab, SettingsPage};
+pub mod monitor;
 #[cfg(test)]
 mod sessions_tests;
 mod settings;
@@ -252,6 +253,8 @@ pub struct State {
     pub usage_open: bool,
     /// The Hosts whose account usage is watched, while it shows.
     usage_watched: Vec<meerkat_protocol::view::HostId>,
+    /// On-demand status monitor panel and Desktop self-metrics state; not persisted.
+    pub monitor: monitor::MonitorState,
     /// The project import dialog over the main window, with what it has checked; not persisted.
     pub project_import_dialog: Option<ProjectImportChoice>,
     /// The project whose removal from the list awaits confirmation, as folder and display
@@ -436,6 +439,7 @@ impl State {
             chat: Default::default(),
             usage_open: false,
             usage_watched: Vec::new(),
+            monitor: Default::default(),
             project_import_dialog: None,
             project_removal: None,
             session_query: String::new(),
@@ -1534,6 +1538,16 @@ impl State {
             Action::ShowUsage => self.usage_open = true,
             Action::CloseUsage => self.usage_open = false,
             Action::RefreshAccountUsage => self.refresh_account_usage(),
+            Action::ToggleStatusMonitor => {
+                self.monitor.open = !self.monitor.open;
+                if self.monitor.open {
+                    self.refresh_status_monitor();
+                }
+            }
+            Action::CloseStatusMonitor => {
+                self.monitor.open = false;
+            }
+            Action::RefreshStatusMonitor => self.refresh_status_monitor(),
             Action::SetInputStyle(style) => {
                 if self.config.input_style != style {
                     self.config.input_style = style;
@@ -1688,6 +1702,7 @@ impl State {
                 self.host_tab = tab;
                 if tab == HostTab::Overview {
                     self.refresh_trusted_directories();
+                    self.refresh_status_monitor();
                 }
             }
             Action::RefreshTrustedDirectories => self.refresh_trusted_directories(),
@@ -1703,6 +1718,7 @@ impl State {
                 self.settings_open = true;
                 if self.host_tab == HostTab::Overview {
                     self.refresh_trusted_directories();
+                    self.refresh_status_monitor();
                 }
                 self.settings_focus_requested = true;
                 // Settings take the content area; Mission Control has no place over them.

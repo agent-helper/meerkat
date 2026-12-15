@@ -128,6 +128,7 @@ async fn local_endpoint_connects_over_unix_socket() {
                 capabilities: Some(pb::ServiceCapabilities {
                     github: true,
                     github_icon_refresh: true,
+                    host_metrics: true,
                     desktop: true,
                     management: true,
                 }),

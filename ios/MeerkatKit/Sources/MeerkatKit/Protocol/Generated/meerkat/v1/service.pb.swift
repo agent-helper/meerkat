@@ -398,6 +398,14 @@ nonisolated struct Meerkat_V1_DesktopReply: @unchecked Sendable {
     set {_uniqueStorage()._result = .workspace(newValue)}
   }
 
+  var hostMetrics: Meerkat_V1_DesktopHostMetrics {
+    get {
+      if case .hostMetrics(let v)? = _storage._result {return v}
+      return Meerkat_V1_DesktopHostMetrics()
+    }
+    set {_uniqueStorage()._result = .hostMetrics(newValue)}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   nonisolated enum OneOf_Result: Equatable, Sendable {
@@ -441,6 +449,7 @@ nonisolated struct Meerkat_V1_DesktopReply: @unchecked Sendable {
     case accountUsage(Meerkat_V1_DesktopAccountUsage)
     case resourcePrepared(Meerkat_V1_DesktopResourcePrepared)
     case workspace(Meerkat_V1_DesktopWorkspaceReply)
+    case hostMetrics(Meerkat_V1_DesktopHostMetrics)
 
   }
 
@@ -558,7 +567,7 @@ nonisolated extension Meerkat_V1_DesktopOperationAcknowledged: SwiftProtobuf.Mes
 
 nonisolated extension Meerkat_V1_DesktopReply: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DesktopReply"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}identity\0\u{3}host_now_ms\0\u{2}\u{7}failure\0\u{1}acknowledged\0\u{1}snapshot\0\u{1}settings\0\u{3}settings_update\0\u{1}conversation\0\u{3}tool_output\0\u{3}pending_detail\0\u{1}image\0\u{1}queue\0\u{3}session_configuration\0\u{1}models\0\u{1}worktrees\0\u{3}session_worktree\0\u{3}worktree_job\0\u{1}projects\0\u{3}project_import\0\u{1}runtimes\0\u{3}runtime_job\0\u{1}integrations\0\u{3}integration_job\0\u{3}session_opened\0\u{1}marks\0\u{1}input\0\u{3}file_preview\0\u{3}deferred_fork\0\u{1}history\0\u{3}history_job\0\u{1}attention\0\u{1}subscription\0\u{1}remote\0\u{1}devices\0\u{2}\u{2}pairing\0\u{3}attachment_capabilities\0\u{3}attachment_upload\0\u{3}maintenance_lease\0\u{3}auto_start\0\u{3}account_usage\0\u{3}resource_prepared\0\u{1}workspace\0\u{b}relay\0\u{c}*\u{1}")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}identity\0\u{3}host_now_ms\0\u{2}\u{7}failure\0\u{1}acknowledged\0\u{1}snapshot\0\u{1}settings\0\u{3}settings_update\0\u{1}conversation\0\u{3}tool_output\0\u{3}pending_detail\0\u{1}image\0\u{1}queue\0\u{3}session_configuration\0\u{1}models\0\u{1}worktrees\0\u{3}session_worktree\0\u{3}worktree_job\0\u{1}projects\0\u{3}project_import\0\u{1}runtimes\0\u{3}runtime_job\0\u{1}integrations\0\u{3}integration_job\0\u{3}session_opened\0\u{1}marks\0\u{1}input\0\u{3}file_preview\0\u{3}deferred_fork\0\u{1}history\0\u{3}history_job\0\u{1}attention\0\u{1}subscription\0\u{1}remote\0\u{1}devices\0\u{2}\u{2}pairing\0\u{3}attachment_capabilities\0\u{3}attachment_upload\0\u{3}maintenance_lease\0\u{3}auto_start\0\u{3}account_usage\0\u{3}resource_prepared\0\u{1}workspace\0\u{3}host_metrics\0\u{b}relay\0\u{c}*\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1120,6 +1129,19 @@ nonisolated extension Meerkat_V1_DesktopReply: SwiftProtobuf.Message, SwiftProto
             _storage._result = .workspace(v)
           }
         }()
+        case 51: try {
+          var v: Meerkat_V1_DesktopHostMetrics?
+          var hadOneofValue = false
+          if let current = _storage._result {
+            hadOneofValue = true
+            if case .hostMetrics(let m) = current {v = m; _storage._result = nil}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._result = .hostMetrics(v)
+          }
+        }()
         default: break
         }
       }
@@ -1301,6 +1323,10 @@ nonisolated extension Meerkat_V1_DesktopReply: SwiftProtobuf.Message, SwiftProto
       case .workspace?: try {
         guard case .workspace(let v)? = _storage._result else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 50)
+      }()
+      case .hostMetrics?: try {
+        guard case .hostMetrics(let v)? = _storage._result else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 51)
       }()
       case nil: break
       }

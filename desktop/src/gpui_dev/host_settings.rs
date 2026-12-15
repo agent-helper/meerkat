@@ -839,6 +839,9 @@ fn overview(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
             cx,
         ));
     }
+    if let Some(metrics_card) = super::status_monitor::host_overview_card(view, cx) {
+        body = body.child(metrics_card);
+    }
     body
 }
 

@@ -219,6 +219,9 @@ nonisolated struct Meerkat_V1_ServiceCapabilities: Sendable {
   /// Supports the github_repo_refresh workspace operation.
   var githubIconRefresh: Bool = false
 
+  /// Supports on-demand Host process and machine resource metrics for desktop clients.
+  var hostMetrics: Bool = false
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -461,7 +464,7 @@ nonisolated extension Meerkat_V1_HostIdentity: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Meerkat_V1_ServiceCapabilities: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".ServiceCapabilities"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}desktop\0\u{1}management\0\u{1}github\0\u{3}github_icon_refresh\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}desktop\0\u{1}management\0\u{1}github\0\u{3}github_icon_refresh\0\u{3}host_metrics\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -473,6 +476,7 @@ nonisolated extension Meerkat_V1_ServiceCapabilities: SwiftProtobuf.Message, Swi
       case 2: try { try decoder.decodeSingularBoolField(value: &self.management) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.github) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.githubIconRefresh) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.hostMetrics) }()
       default: break
       }
     }
@@ -491,6 +495,9 @@ nonisolated extension Meerkat_V1_ServiceCapabilities: SwiftProtobuf.Message, Swi
     if self.githubIconRefresh != false {
       try visitor.visitSingularBoolField(value: self.githubIconRefresh, fieldNumber: 4)
     }
+    if self.hostMetrics != false {
+      try visitor.visitSingularBoolField(value: self.hostMetrics, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -499,6 +506,7 @@ nonisolated extension Meerkat_V1_ServiceCapabilities: SwiftProtobuf.Message, Swi
     if lhs.management != rhs.management {return false}
     if lhs.github != rhs.github {return false}
     if lhs.githubIconRefresh != rhs.githubIconRefresh {return false}
+    if lhs.hostMetrics != rhs.hostMetrics {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

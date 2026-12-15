@@ -492,6 +492,7 @@ pub(crate) fn connected() -> (State, tempfile::TempDir) {
             capabilities: ServiceCapabilities {
                 github: true,
                 github_icon_refresh: true,
+                host_metrics: true,
                 desktop: true,
                 management: true,
             },

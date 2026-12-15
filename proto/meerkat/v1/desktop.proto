@@ -105,6 +105,7 @@ message DesktopRequest {
     DesktopServiceRequest service = 54;
     DesktopReadAccountUsage read_account_usage = 55;
     DesktopResourceTransfer resource_transfer = 56;
+    DesktopReadHostMetrics read_host_metrics = 57;
   }
 }
 
@@ -1750,4 +1751,30 @@ message DesktopTransferUpload {
 }
 message DesktopCancelTransfer {
   string transfer_id = 1;
+}
+
+message DesktopReadHostMetrics {}
+
+// Resource metrics of the Host process itself (excluding managed Agent child processes).
+message DesktopProcessMetrics {
+  uint32 pid = 1;
+  // CPU usage in tenths of a percent (e.g. 125 = 12.5%). Absent on the initial baseline sample.
+  optional uint32 cpu_percent_x10 = 2;
+  uint64 memory_bytes = 3;
+  uint64 uptime_secs = 4;
+}
+
+// Machine-wide resource overview where the Host runs.
+message DesktopMachineMetrics {
+  // CPU usage in tenths of a percent (e.g. 342 = 34.2%). Absent on the initial baseline sample.
+  optional uint32 cpu_percent_x10 = 1;
+  uint32 cpu_cores = 2;
+  uint64 memory_used_bytes = 3;
+  uint64 memory_total_bytes = 4;
+}
+
+message DesktopHostMetrics {
+  int64 sampled_at_ms = 1;
+  DesktopProcessMetrics process = 2;
+  DesktopMachineMetrics machine = 3;
 }

@@ -402,6 +402,9 @@ impl HostCore {
                     }
                 }
             }
+            O::ReadHostMetrics => {
+                // Fixed-size scalar metrics struct.
+            }
             O::Observe(_) | O::Sessions(_) => {
                 self.preflight_listing(&mut allowance)?;
                 self.preflight_attention(&mut allowance)?;

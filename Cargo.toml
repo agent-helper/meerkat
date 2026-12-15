@@ -48,6 +48,7 @@ subtle = "2.6.1"
 tokio-util = "0.7.20"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
+sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
 
 # Profiles apply workspace-wide, so they stay here. `release` is the desktop app's.
 [profile.release]

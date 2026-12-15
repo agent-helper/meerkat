@@ -64,6 +64,7 @@ pub enum ClientReplyPayload {
     MaintenanceLease(Box<MaintenanceLeaseGrant>),
     /// Whether the service manager starts the Host at login.
     AutoStart(bool),
+    HostMetrics(Box<HostMetricsView>),
 }
 impl ClientReplyPayload {
     fn embedded_identity(&self) -> Option<&HostIdentity> {
@@ -243,6 +244,9 @@ impl TryFrom<pb::DesktopReply> for ClientReply {
                 ClientReplyPayload::MaintenanceLease(Box::new(v.try_into()?))
             }
             pb::desktop_reply::Result::AutoStart(v) => ClientReplyPayload::AutoStart(v.enabled),
+            pb::desktop_reply::Result::HostMetrics(v) => {
+                ClientReplyPayload::HostMetrics(Box::new(v.try_into()?))
+            }
         };
         if payload.embedded_identity().is_some_and(|i| i != &identity) {
             return Err(ProtocolError::InvalidField("reply_resource_identity"));
@@ -353,6 +357,9 @@ impl From<ClientReply> for pb::DesktopReply {
                 }
                 ClientReplyPayload::AutoStart(enabled) => {
                     pb::desktop_reply::Result::AutoStart(pb::DesktopAutoStart { enabled })
+                }
+                ClientReplyPayload::HostMetrics(v) => {
+                    pb::desktop_reply::Result::HostMetrics((*v).into())
                 }
             }),
         }

@@ -2624,6 +2624,9 @@ pub struct ServiceCapabilities {
     /// Supports the github_repo_refresh workspace operation.
     #[prost(bool, tag = "4")]
     pub github_icon_refresh: bool,
+    /// Supports on-demand Host process and machine resource metrics for desktop clients.
+    #[prost(bool, tag = "5")]
+    pub host_metrics: bool,
 }
 /// 已认证连接的协议协商；不能替代认证。尚未接入当前 /v1 消息信封。
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -2860,7 +2863,7 @@ pub struct DesktopRequest {
     pub epoch: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(
         oneof = "desktop_request::Operation",
-        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56"
+        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57"
     )]
     pub operation: ::core::option::Option<desktop_request::Operation>,
 }
@@ -2946,6 +2949,8 @@ pub mod desktop_request {
         ReadAccountUsage(super::DesktopReadAccountUsage),
         #[prost(message, tag = "56")]
         ResourceTransfer(super::DesktopResourceTransfer),
+        #[prost(message, tag = "57")]
+        ReadHostMetrics(super::DesktopReadHostMetrics),
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -5212,6 +5217,43 @@ pub struct DesktopCancelTransfer {
     #[prost(string, tag = "1")]
     pub transfer_id: ::prost::alloc::string::String,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopReadHostMetrics {}
+/// Resource metrics of the Host process itself (excluding managed Agent child processes).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopProcessMetrics {
+    #[prost(uint32, tag = "1")]
+    pub pid: u32,
+    /// CPU usage in tenths of a percent (e.g. 125 = 12.5%). Absent on the initial baseline sample.
+    #[prost(uint32, optional, tag = "2")]
+    pub cpu_percent_x10: ::core::option::Option<u32>,
+    #[prost(uint64, tag = "3")]
+    pub memory_bytes: u64,
+    #[prost(uint64, tag = "4")]
+    pub uptime_secs: u64,
+}
+/// Machine-wide resource overview where the Host runs.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopMachineMetrics {
+    /// CPU usage in tenths of a percent (e.g. 342 = 34.2%). Absent on the initial baseline sample.
+    #[prost(uint32, optional, tag = "1")]
+    pub cpu_percent_x10: ::core::option::Option<u32>,
+    #[prost(uint32, tag = "2")]
+    pub cpu_cores: u32,
+    #[prost(uint64, tag = "3")]
+    pub memory_used_bytes: u64,
+    #[prost(uint64, tag = "4")]
+    pub memory_total_bytes: u64,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopHostMetrics {
+    #[prost(int64, tag = "1")]
+    pub sampled_at_ms: i64,
+    #[prost(message, optional, tag = "2")]
+    pub process: ::core::option::Option<DesktopProcessMetrics>,
+    #[prost(message, optional, tag = "3")]
+    pub machine: ::core::option::Option<DesktopMachineMetrics>,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum SubmitMode {
@@ -6610,7 +6652,7 @@ pub struct DesktopReply {
     pub host_now_ms: ::core::option::Option<i64>,
     #[prost(
         oneof = "desktop_reply::Result",
-        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50"
+        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51"
     )]
     pub result: ::core::option::Option<desktop_reply::Result>,
 }
@@ -6698,6 +6740,8 @@ pub mod desktop_reply {
         ResourcePrepared(super::DesktopResourcePrepared),
         #[prost(message, tag = "50")]
         Workspace(super::DesktopWorkspaceReply),
+        #[prost(message, tag = "51")]
+        HostMetrics(super::DesktopHostMetrics),
     }
 }
 /// Granted to the owner connection that asked; bound to identity.epoch and generation. The

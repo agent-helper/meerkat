@@ -61,6 +61,7 @@ pub struct ServiceCapabilities {
     pub management: bool,
     pub github: bool,
     pub github_icon_refresh: bool,
+    pub host_metrics: bool,
 }
 
 impl From<pb::ServiceCapabilities> for ServiceCapabilities {
@@ -69,6 +70,7 @@ impl From<pb::ServiceCapabilities> for ServiceCapabilities {
             desktop: value.desktop,
             github: value.github,
             github_icon_refresh: value.github_icon_refresh,
+            host_metrics: value.host_metrics,
             management: value.management,
         }
     }
@@ -80,6 +82,7 @@ impl From<ServiceCapabilities> for pb::ServiceCapabilities {
             desktop: value.desktop,
             github: value.github,
             github_icon_refresh: value.github_icon_refresh,
+            host_metrics: value.host_metrics,
             management: value.management,
         }
     }

@@ -41,6 +41,8 @@ message ServiceCapabilities {
   bool github = 3;
   // Supports the github_repo_refresh workspace operation.
   bool github_icon_refresh = 4;
+  // Supports on-demand Host process and machine resource metrics for desktop clients.
+  bool host_metrics = 5;
 }
 
 // 已认证连接的协议协商；不能替代认证。尚未接入当前 /v1 消息信封。

@@ -30,6 +30,7 @@ mod send_motion;
 mod settings;
 mod settings_preview;
 mod settings_shortcuts;
+mod status_monitor;
 mod tab_groups;
 #[cfg(test)]
 mod tab_navigation_tests;
@@ -75,6 +76,7 @@ use tokio::sync::mpsc;
 gpui_kit::assets::icon_assets!(
     pub(crate) WorkspaceIcons,
     [
+        Activity,
         ArrowLeftRight,
         Circle,
         CircleDot,
@@ -689,10 +691,12 @@ struct Conversation {
     _search_events: [Subscription; 2],
     workspace_focus: FocusHandle,
     mission_focus: FocusHandle,
+    monitor_focus: FocusHandle,
     mission_slide: HorizontalSlide,
     dispatch_events: mpsc::UnboundedSender<DesktopAction>,
     alert_deadline: Option<Instant>,
     alert_timer: Option<Task<()>>,
+    monitor_timer: Option<Task<()>>,
     _visibility: Subscription,
     _bounds: Subscription,
     configuration_save: Option<Task<()>>,
@@ -818,6 +822,7 @@ impl Conversation {
             view.sync_menu_labels();
             view.state.sync_toasts();
             view.schedule_alerts(cx);
+            view.sync_status_monitor_timer(cx);
             cx.notify();
         });
         #[cfg(windows)]
@@ -1024,10 +1029,12 @@ impl Conversation {
             history_focus: cx.focus_handle().tab_stop(true),
             workspace_focus: cx.focus_handle(),
             mission_focus: cx.focus_handle(),
+            monitor_focus: cx.focus_handle(),
             mission_slide: HorizontalSlide::default(),
             dispatch_events,
             alert_deadline: None,
             alert_timer: None,
+            monitor_timer: None,
             _visibility: visibility,
             _bounds: bounds,
             configuration_save: None,
@@ -1239,6 +1246,7 @@ impl Conversation {
                     | DesktopAction::ConfigurationRecovered(..)
             );
         let mission_open = self.state.mission.is_some();
+        let monitor_open = self.state.monitor.open;
         let settings_open = self.state.settings_open;
         let settings_usage = settings_open
             && matches!(
@@ -1563,11 +1571,15 @@ impl Conversation {
             return;
         }
         self.schedule_alerts(cx);
+        self.sync_status_monitor_timer(cx);
         if hides_history || (!settings_open && self.state.settings_open) {
             self.workspace_focus.focus(window, cx);
+        } else if !monitor_open && self.state.monitor.open {
+            self.monitor_focus.focus(window, cx);
         } else if !mission_open && self.state.mission.is_some() {
             self.mission_focus.focus(window, cx);
         } else if (settings_open && !self.state.settings_open)
+            || (monitor_open && !self.state.monitor.open)
             || (mission_open && self.state.mission.is_none())
             || (opens_search_result && self.state.quick_open.is_none())
             || closes_details
@@ -1908,6 +1920,37 @@ impl Conversation {
                 });
             })
         });
+    }
+
+    fn sync_status_monitor_timer(&mut self, cx: &mut Context<Self>) {
+        if !self.state.status_monitor_active() {
+            self.monitor_timer = None;
+            return;
+        }
+        if self.monitor_timer.is_some() {
+            return;
+        }
+        let executor = cx.background_executor().clone();
+        self.monitor_timer = Some(cx.spawn(async move |view, cx| {
+            loop {
+                executor.timer(Duration::from_secs(2)).await;
+                let keep_going = view
+                    .update(cx, |view, cx| {
+                        if !view.state.status_monitor_active() {
+                            view.monitor_timer = None;
+                            return false;
+                        }
+                        view.state.refresh_status_monitor();
+                        view.send_commands();
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        }));
     }
 
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2409,6 +2452,7 @@ enum WorkspaceCommand {
     HistoryOpen,
     HistoryCancel,
     CloseMission,
+    CloseStatusMonitorCmd,
     MissionStep(i32),
     MissionRow(i32),
     SplitRight,
@@ -2490,6 +2534,11 @@ fn workspace_keybindings() -> Vec<KeyBinding> {
     keys.push(KeyBinding::new("escape", CloseFind, context));
     keys.extend([
         KeyBinding::new("escape", CloseMission, Some("MeerkatMission")),
+        KeyBinding::new(
+            "escape",
+            CloseStatusMonitorCmd,
+            Some("MeerkatStatusMonitor"),
+        ),
         KeyBinding::new("left", MissionStep(-1), Some("MeerkatMission")),
         KeyBinding::new("right", MissionStep(1), Some("MeerkatMission")),
         KeyBinding::new("up", MissionRow(-1), Some("MeerkatMission")),
@@ -3068,6 +3117,7 @@ impl Conversation {
             ToggleSettings if self.state.settings_open => DesktopAction::CloseSettings,
             ToggleSettings => DesktopAction::Settings,
             CloseMission => DesktopAction::CloseMission,
+            CloseStatusMonitorCmd => DesktopAction::CloseStatusMonitor,
             MissionStep(step) => DesktopAction::MissionStep(step),
             MissionRow(delta) => DesktopAction::MissionRow {
                 delta,
@@ -4978,6 +5028,14 @@ impl Conversation {
                                     .item(
                                         app_menu_action(
                                             &entity,
+                                            locale.text("Status Monitor…", "状态监控…"),
+                                            DesktopAction::ToggleStatusMonitor,
+                                        )
+                                        .icon(gpui_kit::assets::IconName::Activity),
+                                    )
+                                    .item(
+                                        app_menu_action(
+                                            &entity,
                                             locale.text("Settings…", "设置…"),
                                             DesktopAction::Settings,
                                         )
@@ -5840,6 +5898,9 @@ impl Render for Conversation {
             })
             .when(self.state.quick_open.is_some(), |root| {
                 root.child(history::center(self, cx))
+            })
+            .when(self.state.monitor.open, |root| {
+                root.child(status_monitor::panel(self, cx))
             })
     }
 }

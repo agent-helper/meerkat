@@ -1707,6 +1707,14 @@ nonisolated struct Meerkat_V1_DesktopRequest: Sendable {
     set {operation = .resourceTransfer(newValue)}
   }
 
+  var readHostMetrics: Meerkat_V1_DesktopReadHostMetrics {
+    get {
+      if case .readHostMetrics(let v)? = operation {return v}
+      return Meerkat_V1_DesktopReadHostMetrics()
+    }
+    set {operation = .readHostMetrics(newValue)}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   nonisolated enum OneOf_Operation: Equatable, Sendable {
@@ -1749,6 +1757,7 @@ nonisolated struct Meerkat_V1_DesktopRequest: Sendable {
     case service(Meerkat_V1_DesktopServiceRequest)
     case readAccountUsage(Meerkat_V1_DesktopReadAccountUsage)
     case resourceTransfer(Meerkat_V1_DesktopResourceTransfer)
+    case readHostMetrics(Meerkat_V1_DesktopReadHostMetrics)
 
   }
 
@@ -7668,6 +7677,107 @@ nonisolated struct Meerkat_V1_DesktopCancelTransfer: Sendable {
   init() {}
 }
 
+nonisolated struct Meerkat_V1_DesktopReadHostMetrics: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// Resource metrics of the Host process itself (excluding managed Agent child processes).
+nonisolated struct Meerkat_V1_DesktopProcessMetrics: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var pid: UInt32 = 0
+
+  /// CPU usage in tenths of a percent (e.g. 125 = 12.5%). Absent on the initial baseline sample.
+  var cpuPercentX10: UInt32 {
+    get {_cpuPercentX10 ?? 0}
+    set {_cpuPercentX10 = newValue}
+  }
+  /// Returns true if `cpuPercentX10` has been explicitly set.
+  var hasCpuPercentX10: Bool {self._cpuPercentX10 != nil}
+  /// Clears the value of `cpuPercentX10`. Subsequent reads from it will return its default value.
+  mutating func clearCpuPercentX10() {self._cpuPercentX10 = nil}
+
+  var memoryBytes: UInt64 = 0
+
+  var uptimeSecs: UInt64 = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _cpuPercentX10: UInt32? = nil
+}
+
+/// Machine-wide resource overview where the Host runs.
+nonisolated struct Meerkat_V1_DesktopMachineMetrics: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// CPU usage in tenths of a percent (e.g. 342 = 34.2%). Absent on the initial baseline sample.
+  var cpuPercentX10: UInt32 {
+    get {_cpuPercentX10 ?? 0}
+    set {_cpuPercentX10 = newValue}
+  }
+  /// Returns true if `cpuPercentX10` has been explicitly set.
+  var hasCpuPercentX10: Bool {self._cpuPercentX10 != nil}
+  /// Clears the value of `cpuPercentX10`. Subsequent reads from it will return its default value.
+  mutating func clearCpuPercentX10() {self._cpuPercentX10 = nil}
+
+  var cpuCores: UInt32 = 0
+
+  var memoryUsedBytes: UInt64 = 0
+
+  var memoryTotalBytes: UInt64 = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _cpuPercentX10: UInt32? = nil
+}
+
+nonisolated struct Meerkat_V1_DesktopHostMetrics: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var sampledAtMs: Int64 = 0
+
+  var process: Meerkat_V1_DesktopProcessMetrics {
+    get {_process ?? Meerkat_V1_DesktopProcessMetrics()}
+    set {_process = newValue}
+  }
+  /// Returns true if `process` has been explicitly set.
+  var hasProcess: Bool {self._process != nil}
+  /// Clears the value of `process`. Subsequent reads from it will return its default value.
+  mutating func clearProcess() {self._process = nil}
+
+  var machine: Meerkat_V1_DesktopMachineMetrics {
+    get {_machine ?? Meerkat_V1_DesktopMachineMetrics()}
+    set {_machine = newValue}
+  }
+  /// Returns true if `machine` has been explicitly set.
+  var hasMachine: Bool {self._machine != nil}
+  /// Clears the value of `machine`. Subsequent reads from it will return its default value.
+  mutating func clearMachine() {self._machine = nil}
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _process: Meerkat_V1_DesktopProcessMetrics? = nil
+  fileprivate var _machine: Meerkat_V1_DesktopMachineMetrics? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "meerkat.v1"
@@ -8136,7 +8246,7 @@ nonisolated extension Meerkat_V1_HostSettingsSnapshot: SwiftProtobuf.Message, Sw
 
 nonisolated extension Meerkat_V1_DesktopRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DesktopRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}epoch\0\u{4}\u{8}read_settings\0\u{3}update_settings\0\u{3}select_view\0\u{3}read_conversation\0\u{3}read_snapshot\0\u{3}read_tool_output\0\u{3}read_pending_detail\0\u{3}read_image\0\u{3}read_queue\0\u{4}\u{2}submit_input\0\u{1}interrupt\0\u{3}respond_choice\0\u{3}respond_answers\0\u{3}edit_queued\0\u{3}cancel_queued\0\u{3}steer_queued\0\u{3}resume_queue\0\u{4}\u{3}read_session_configuration\0\u{3}read_model_options\0\u{3}set_permission\0\u{3}set_model\0\u{3}set_effort\0\u{2}\u{6}worktrees\0\u{1}projects\0\u{3}set_locale\0\u{3}set_presence\0\u{1}runtimes\0\u{1}integrations\0\u{1}sessions\0\u{3}read_file_preview\0\u{1}observe\0\u{1}subscriptions\0\u{1}remote\0\u{1}attachments\0\u{1}maintenance\0\u{3}read_file_preview_image\0\u{1}service\0\u{3}read_account_usage\0\u{3}resource_transfer\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}epoch\0\u{4}\u{8}read_settings\0\u{3}update_settings\0\u{3}select_view\0\u{3}read_conversation\0\u{3}read_snapshot\0\u{3}read_tool_output\0\u{3}read_pending_detail\0\u{3}read_image\0\u{3}read_queue\0\u{4}\u{2}submit_input\0\u{1}interrupt\0\u{3}respond_choice\0\u{3}respond_answers\0\u{3}edit_queued\0\u{3}cancel_queued\0\u{3}steer_queued\0\u{3}resume_queue\0\u{4}\u{3}read_session_configuration\0\u{3}read_model_options\0\u{3}set_permission\0\u{3}set_model\0\u{3}set_effort\0\u{2}\u{6}worktrees\0\u{1}projects\0\u{3}set_locale\0\u{3}set_presence\0\u{1}runtimes\0\u{1}integrations\0\u{1}sessions\0\u{3}read_file_preview\0\u{1}observe\0\u{1}subscriptions\0\u{1}remote\0\u{1}attachments\0\u{1}maintenance\0\u{3}read_file_preview_image\0\u{1}service\0\u{3}read_account_usage\0\u{3}resource_transfer\0\u{3}read_host_metrics\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8653,6 +8763,19 @@ nonisolated extension Meerkat_V1_DesktopRequest: SwiftProtobuf.Message, SwiftPro
           self.operation = .resourceTransfer(v)
         }
       }()
+      case 57: try {
+        var v: Meerkat_V1_DesktopReadHostMetrics?
+        var hadOneofValue = false
+        if let current = self.operation {
+          hadOneofValue = true
+          if case .readHostMetrics(let m) = current {v = m; self.operation = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.operation = .readHostMetrics(v)
+        }
+      }()
       default: break
       }
     }
@@ -8825,6 +8948,10 @@ nonisolated extension Meerkat_V1_DesktopRequest: SwiftProtobuf.Message, SwiftPro
     case .resourceTransfer?: try {
       guard case .resourceTransfer(let v)? = self.operation else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 56)
+    }()
+    case .readHostMetrics?: try {
+      guard case .readHostMetrics(let v)? = self.operation else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 57)
     }()
     case nil: break
     }
@@ -18992,6 +19119,167 @@ nonisolated extension Meerkat_V1_DesktopCancelTransfer: SwiftProtobuf.Message, S
 
   static func ==(lhs: Meerkat_V1_DesktopCancelTransfer, rhs: Meerkat_V1_DesktopCancelTransfer) -> Bool {
     if lhs.transferID != rhs.transferID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopReadHostMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopReadHostMetrics"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopReadHostMetrics, rhs: Meerkat_V1_DesktopReadHostMetrics) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopProcessMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopProcessMetrics"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}pid\0\u{3}cpu_percent_x10\0\u{3}memory_bytes\0\u{3}uptime_secs\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.pid) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self._cpuPercentX10) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.memoryBytes) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.uptimeSecs) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.pid != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pid, fieldNumber: 1)
+    }
+    try { if let v = self._cpuPercentX10 {
+      try visitor.visitSingularUInt32Field(value: v, fieldNumber: 2)
+    } }()
+    if self.memoryBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.memoryBytes, fieldNumber: 3)
+    }
+    if self.uptimeSecs != 0 {
+      try visitor.visitSingularUInt64Field(value: self.uptimeSecs, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopProcessMetrics, rhs: Meerkat_V1_DesktopProcessMetrics) -> Bool {
+    if lhs.pid != rhs.pid {return false}
+    if lhs._cpuPercentX10 != rhs._cpuPercentX10 {return false}
+    if lhs.memoryBytes != rhs.memoryBytes {return false}
+    if lhs.uptimeSecs != rhs.uptimeSecs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopMachineMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopMachineMetrics"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}cpu_percent_x10\0\u{3}cpu_cores\0\u{3}memory_used_bytes\0\u{3}memory_total_bytes\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self._cpuPercentX10) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.cpuCores) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.memoryUsedBytes) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.memoryTotalBytes) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._cpuPercentX10 {
+      try visitor.visitSingularUInt32Field(value: v, fieldNumber: 1)
+    } }()
+    if self.cpuCores != 0 {
+      try visitor.visitSingularUInt32Field(value: self.cpuCores, fieldNumber: 2)
+    }
+    if self.memoryUsedBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.memoryUsedBytes, fieldNumber: 3)
+    }
+    if self.memoryTotalBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.memoryTotalBytes, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopMachineMetrics, rhs: Meerkat_V1_DesktopMachineMetrics) -> Bool {
+    if lhs._cpuPercentX10 != rhs._cpuPercentX10 {return false}
+    if lhs.cpuCores != rhs.cpuCores {return false}
+    if lhs.memoryUsedBytes != rhs.memoryUsedBytes {return false}
+    if lhs.memoryTotalBytes != rhs.memoryTotalBytes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopHostMetrics: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopHostMetrics"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sampled_at_ms\0\u{1}process\0\u{1}machine\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.sampledAtMs) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._process) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._machine) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.sampledAtMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.sampledAtMs, fieldNumber: 1)
+    }
+    try { if let v = self._process {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._machine {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopHostMetrics, rhs: Meerkat_V1_DesktopHostMetrics) -> Bool {
+    if lhs.sampledAtMs != rhs.sampledAtMs {return false}
+    if lhs._process != rhs._process {return false}
+    if lhs._machine != rhs._machine {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

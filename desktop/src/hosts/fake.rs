@@ -294,6 +294,24 @@ impl FakeHost {
                     error: None,
                 }))
             }
+            ClientOperation::ReadHostMetrics => {
+                use meerkat_protocol::view::{HostMetricsView, MachineMetrics, ProcessMetrics};
+                ClientReplyPayload::HostMetrics(Box::new(HostMetricsView {
+                    sampled_at_ms: 1_700_000_000_000,
+                    process: ProcessMetrics {
+                        pid: 1000,
+                        cpu_percent_x10: Some(18),
+                        memory_bytes: 48 * 1024 * 1024,
+                        uptime_secs: 7200,
+                    },
+                    machine: MachineMetrics {
+                        cpu_percent_x10: Some(245),
+                        cpu_cores: 8,
+                        memory_used_bytes: 12 * 1024 * 1024 * 1024,
+                        memory_total_bytes: 32 * 1024 * 1024 * 1024,
+                    },
+                }))
+            }
             ClientOperation::ReadSettings => {
                 ClientReplyPayload::Settings(Box::new(self.settings()))
             }
@@ -700,6 +718,7 @@ async fn serve(stream: DuplexStream, host: Arc<Mutex<FakeHost>>) {
         capabilities: Some(pb::ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: true,
         }),

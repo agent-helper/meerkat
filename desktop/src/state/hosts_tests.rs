@@ -52,6 +52,7 @@ fn welcome(epoch: &str) -> ServiceWelcome {
         capabilities: ServiceCapabilities {
             github: true,
             github_icon_refresh: true,
+            host_metrics: true,
             desktop: true,
             management: true,
         },

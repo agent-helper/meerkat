@@ -518,6 +518,12 @@ pub enum Action {
     /// Has the Hosts the usage shows read it now, however recent their last read: the
     /// answers arrive as the watched usage changes.
     RefreshAccountUsage,
+    /// Opens or closes the Status Monitor panel showing Desktop and Host resource usage.
+    ToggleStatusMonitor,
+    /// Closes the Status Monitor panel.
+    CloseStatusMonitor,
+    /// Refreshes Desktop and visible target Host resource metrics on demand.
+    RefreshStatusMonitor,
     /// Opens a code block of a message in the first installed code editor.
     OpenInEditor {
         language: String,

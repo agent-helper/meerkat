@@ -339,6 +339,11 @@ impl HostCore {
             } => {
                 return self.read_account_usage(provider, refresh, visible);
             }
+            ClientOperation::ReadHostMetrics => {
+                return ClientReplyPayload::HostMetrics(Box::new(
+                    crate::metrics::sample_host_metrics(),
+                ));
+            }
             ClientOperation::ReadConversation {
                 session,
                 before,

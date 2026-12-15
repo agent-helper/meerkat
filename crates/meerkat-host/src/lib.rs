@@ -17,6 +17,7 @@ pub mod live;
 #[cfg(any(test, feature = "test-support"))]
 pub mod live_test;
 pub mod locate;
+pub mod metrics;
 pub mod occupancy;
 pub mod preview;
 pub mod projects;

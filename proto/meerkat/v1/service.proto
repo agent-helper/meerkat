@@ -63,6 +63,7 @@ message DesktopReply {
     DesktopAccountUsage account_usage = 48;
     DesktopResourcePrepared resource_prepared = 49;
     DesktopWorkspaceReply workspace = 50;
+    DesktopHostMetrics host_metrics = 51;
   }
 }
 

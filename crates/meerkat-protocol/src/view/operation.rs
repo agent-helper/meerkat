@@ -110,6 +110,7 @@ pub enum ClientOperation {
         refresh: bool,
         visible: bool,
     },
+    ReadHostMetrics,
     SetPermission {
         session: SessionAddress,
         expected_revision: u64,
@@ -398,6 +399,7 @@ impl TryFrom<pb::DesktopRequest> for ClientRequest {
                 refresh: read.refresh,
                 visible: read.visible,
             },
+            Operation::ReadHostMetrics(_) => ClientOperation::ReadHostMetrics,
             Operation::SetPermission(set) => ClientOperation::SetPermission {
                 session: session(set.session)?,
                 expected_revision: set.expected_revision,
@@ -657,6 +659,9 @@ impl From<ClientRequest> for pb::DesktopRequest {
                 refresh,
                 visible,
             }),
+            ClientOperation::ReadHostMetrics => {
+                Operation::ReadHostMetrics(pb::DesktopReadHostMetrics {})
+            }
             ClientOperation::SetPermission {
                 session,
                 expected_revision,

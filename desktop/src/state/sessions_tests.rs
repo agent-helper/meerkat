@@ -94,6 +94,7 @@ fn connecting_watches_the_list_once_and_tells_the_host_what_this_connection_show
                 capabilities: meerkat_protocol::view::ServiceCapabilities {
                     github: true,
                     github_icon_refresh: true,
+                    host_metrics: true,
                     desktop: true,
                     management: true,
                 },

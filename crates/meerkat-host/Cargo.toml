@@ -50,7 +50,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 notify = { version = "8.2", default-features = false, features = ["macos_fsevent"] }
 portable-pty = "0.9"
 similar = "2.7"
-sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 shlex = "2.0.1"
 # Decodes the rollouts Codex compresses (`.jsonl.zst`) with the libzstd binding it writes them with.
 zstd = { version = "0.14.3", default-features = false }
