@@ -26,6 +26,13 @@ fn result_line(outcome: &ProjectImportOutcome, locale: Locale) -> (&'static str,
         Provider::Antigravity => "Antigravity",
     };
     let detail = match &outcome.result {
+        Ok(counts)
+            if counts.added == 0 && counts.already_listed == 0 && counts.unavailable == 0 =>
+        {
+            locale
+                .text("No projects found to import", "未找到可导入的项目")
+                .to_owned()
+        }
         Ok(counts) => {
             // What was left out, by why; a reason that left none out is not told.
             let parts = [
@@ -53,4 +60,26 @@ fn result_line(outcome: &ProjectImportOutcome, locale: Locale) -> (&'static str,
         Err(error) => error.message.clone(),
     };
     (source, detail, outcome.result.is_err())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meerkat_protocol::view::ProjectImportCounts;
+
+    #[test]
+    fn empty_source_is_informational() {
+        let outcome = ProjectImportOutcome {
+            provider: Provider::Claude,
+            result: Ok(ProjectImportCounts {
+                added: 0,
+                already_listed: 0,
+                unavailable: 0,
+            }),
+        };
+        assert_eq!(
+            result_line(&outcome, Locale::Chinese),
+            ("Claude", "未找到可导入的项目".into(), false)
+        );
+    }
 }

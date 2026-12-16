@@ -180,8 +180,11 @@ pub struct ImportOutcome {
 
 /// The folders Claude Code has registered (the keys of `projects` in `~/.claude.json`).
 pub fn claude_registered(claude_json: &Path) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(claude_json)
-        .map_err(|e| format!("Cannot read {}: {e}", claude_json.display()))?;
+    let text = match std::fs::read_to_string(claude_json) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("Cannot read {}: {e}", claude_json.display())),
+    };
     let config: serde_json::Value = serde_json::from_str(&text)
         .map_err(|e| format!("Invalid {}: {e}", claude_json.display()))?;
     Ok(config["projects"]
@@ -524,7 +527,7 @@ mod tests {
     fn claude_registered_reads_the_project_keys() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(".claude.json");
-        assert!(claude_registered(&file).is_err());
+        assert!(claude_registered(&file).unwrap().is_empty());
         std::fs::write(&file, "{").unwrap();
         assert!(claude_registered(&file).is_err());
         std::fs::write(&file, r#"{"projects":{"/a/x":{},"/b/y/":{}}}"#).unwrap();
