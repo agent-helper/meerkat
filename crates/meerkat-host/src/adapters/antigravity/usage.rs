@@ -1,4 +1,4 @@
-//! Read the CLI's documented statusLine JSON without starting a model turn.
+//! Prefer the advertised ACP /usage command. Fall back to statusLine JSON.
 //! The setting is passed for this invocation only. The private working directory
 //! also keeps project configuration out of the probe.
 use meerkat_protocol::view::AccountUsage;
@@ -14,7 +14,7 @@ const CAPTURE: &str = r#"cd "${MEERKAT_AGY_QUOTA_DIR:?}" && umask 077 && cat > q
 #[cfg(windows)]
 const CAPTURE: &str = r#"powershell.exe -NoProfile -NonInteractive -Command "$p=Join-Path $env:MEERKAT_AGY_QUOTA_DIR 'quota.tmp'; $f=[IO.File]::Create($p); try {[Console]::OpenStandardInput().CopyTo($f)} finally {$f.Dispose()}; Move-Item -Force -LiteralPath $p -Destination (Join-Path $env:MEERKAT_AGY_QUOTA_DIR 'quota.json')""#;
 
-pub(crate) fn read(executable: &Path) -> Result<AccountUsage, String> {
+fn status_line(executable: &Path) -> Result<AccountUsage, String> {
     let mut dir = tempfile::Builder::new();
     #[cfg(unix)]
     {
@@ -94,4 +94,211 @@ pub(crate) fn read(executable: &Path) -> Result<AccountUsage, String> {
     drop(pty.master);
     drop(drain);
     result
+}
+
+use super::{Transport, setup_call};
+use serde_json::{Value, json};
+
+pub(crate) async fn read(executable: &Path) -> Result<AccountUsage, String> {
+    if let Ok(Ok(usage)) = tokio::time::timeout(Duration::from_secs(8), acp(executable)).await {
+        return Ok(usage);
+    }
+    status_line(executable)
+}
+
+async fn acp(executable: &Path) -> Result<AccountUsage, String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    // Avoid interpreting ambiguous local abbreviations like CST.
+    let mut io = Transport::spawn_with_env(executable, dir.path(), &[("TZ", "UTC")])?;
+    let result = query(&mut io, dir.path()).await;
+    io.close().await;
+    result
+}
+
+fn advertised(frame: &Value) -> Option<(&str, bool)> {
+    let params = &frame["params"];
+    let update = &params["update"];
+    if frame["method"] != "session/update" || update["sessionUpdate"] != "available_commands_update"
+    {
+        return None;
+    }
+    Some((
+        params["sessionId"].as_str()?,
+        update["availableCommands"]
+            .as_array()?
+            .iter()
+            .any(|c| c["name"] == "usage"),
+    ))
+}
+
+async fn query(io: &mut Transport, cwd: &Path) -> Result<AccountUsage, String> {
+    let init = setup_call(
+        io,
+        1,
+        "initialize",
+        json!({"protocolVersion":1,"clientCapabilities":{}}),
+        |_| {},
+    )
+    .await?;
+    if init["protocolVersion"] != 1 {
+        return Err("Unsupported ACP version".into());
+    }
+    // The command list can arrive on either side of the session/new response.
+    let mut early = None;
+    let session = setup_call(
+        io,
+        2,
+        "session/new",
+        json!({"cwd":cwd,"mcpServers":[]}),
+        |frame| {
+            if let Some((id, available)) = advertised(frame) {
+                early = Some((id.to_owned(), available));
+            }
+        },
+    )
+    .await?;
+    let id = session["sessionId"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("Missing ACP session")?;
+    let mut available = early.filter(|(key, _)| key == id).map(|(_, v)| v);
+    while available.is_none() {
+        let frame = io.read().await?;
+        if !frame["id"].is_null() {
+            return Err("Unexpected ACP request".into());
+        }
+        available = advertised(&frame)
+            .filter(|(key, _)| *key == id)
+            .map(|(_, v)| v);
+    }
+    // Never send slash text as an ordinary prompt to an older runtime.
+    if available != Some(true) {
+        return Err("ACP /usage unavailable".into());
+    }
+    let mut report = String::new();
+    let mut overflow = false;
+    let result = setup_call(
+        io,
+        3,
+        "session/prompt",
+        json!({"sessionId":id,"prompt":[{"type":"text","text":"/usage"}]}),
+        |frame| {
+            let params = &frame["params"];
+            let update = &params["update"];
+            if frame["method"] == "session/update"
+                && params["sessionId"] == id
+                && update["sessionUpdate"] == "agent_message_chunk"
+                && update["content"]["type"] == "text"
+                && let Some(text) = update["content"]["text"].as_str()
+            {
+                if report.len() + text.len() > 64 * 1024 {
+                    overflow = true;
+                } else {
+                    report.push_str(text);
+                }
+            }
+        },
+    )
+    .await?;
+    if overflow || result["stopReason"] != "end_turn" {
+        return Err("Incomplete ACP /usage".into());
+    }
+    parse(&report).ok_or_else(|| "Unsupported ACP quota format".into())
+}
+
+// Only accept the known quota section. Session token totals include inherited history.
+fn parse(report: &str) -> Option<AccountUsage> {
+    let mut lines = report.lines().map(str::trim);
+    lines.find(|line| *line == "### Quota")?;
+    let mut group = None;
+    let mut row = json!({"quota":{}});
+    for line in lines.filter(|l| !l.is_empty()) {
+        match line {
+            "- **Gemini Models**" => {
+                group = Some("gemini");
+                continue;
+            }
+            "- **Claude and GPT models**" => {
+                group = Some("3p");
+                continue;
+            }
+            _ => {}
+        }
+        let (label, value) = line.split_once(" Limit Remaining: ")?;
+        let kind = match label {
+            "- Weekly" => "weekly",
+            "- Five Hour" => "5h",
+            _ => return None,
+        };
+        let (percent, reset) = value.split_once('%')?;
+        let left = percent.parse::<f64>().ok()?;
+        if !(0.0..=100.0).contains(&left) {
+            return None;
+        }
+        let key = format!("{}-{kind}", group?);
+        if !row["quota"][&key].is_null() {
+            return None;
+        }
+        let mut bucket = json!({"remaining_fraction":left/100.0});
+        if !reset.is_empty() {
+            let at = reset.strip_prefix(" (resets ")?.strip_suffix(" UTC)")?;
+            let stamp = format!("{}:00Z", at.replace(' ', "T"));
+            crate::live::utc(&stamp)?;
+            bucket["reset_time"] = json!(stamp);
+        }
+        row["quota"][key] = bucket;
+    }
+    crate::account_usage::from_antigravity(&row, SystemTime::now()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn acp_quota_preserves_groups_and_utc_resets() {
+        let report = "### Session\n- Total tokens: 80\n### Quota\n- **Gemini Models**\n  - Weekly Limit Remaining: 75% (resets 2026-12-23 20:12 UTC)\n- **Claude and GPT models**\n  - Five Hour Limit Remaining: 0%";
+        let usage = parse(report).unwrap();
+        assert_eq!(usage.windows.len(), 2);
+        let gemini = usage
+            .windows
+            .iter()
+            .find(|w| w.scope.as_deref() == Some("Gemini"))
+            .unwrap();
+        assert_eq!(gemini.used.percent(), 25.0);
+        assert!(gemini.resets_at.is_some());
+        let other = usage
+            .windows
+            .iter()
+            .find(|w| w.scope.as_deref() == Some("Claude / GPT"))
+            .unwrap();
+        assert_eq!(other.used.percent(), 100.0);
+        assert_eq!(other.resets_at, None);
+        assert!(parse(&report.replace("UTC", "CST")).is_none());
+        assert!(parse(&report.replace("75%", "101%")).is_none());
+    }
+
+    #[test]
+    fn usage_requires_explicit_command_advertisement() {
+        let commands = |name: &str| {
+            json!({"method":"session/update","params":{"sessionId":"s","update":{
+                "sessionUpdate":"available_commands_update","availableCommands":[{"name":name}]
+            }}})
+        };
+        assert_eq!(advertised(&commands("usage")), Some(("s", true)));
+        assert_eq!(advertised(&commands("help")), Some(("s", false)));
+        assert_eq!(advertised(&json!({})), None);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires signed-in agy with ACP /usage"]
+    async fn live_acp_quota() {
+        assert!(
+            !tokio::time::timeout(Duration::from_secs(8), acp(Path::new("agy")))
+                .await
+                .unwrap()
+                .unwrap()
+                .windows
+                .is_empty()
+        );
+    }
 }

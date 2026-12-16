@@ -20,12 +20,21 @@ pub(super) struct Transport {
 
 impl Transport {
     pub fn spawn(executable: &Path, cwd: &Path) -> Result<Self, String> {
+        Self::spawn_with_env(executable, cwd, &[])
+    }
+
+    pub(super) fn spawn_with_env(
+        executable: &Path,
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> Result<Self, String> {
         let mut command = Command::new(executable);
         command
             .arg("acp")
             .current_dir(cwd)
             .env_clear()
             .envs(crate::runtime::login_env::current().iter())
+            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

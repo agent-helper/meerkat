@@ -109,7 +109,7 @@ pub fn read_models(
 /// The plan usage of the account `provider` is logged in with, read without a session in
 /// the way [`read_models`] reads models: Claude Code answers `get_usage` in a CLI started
 /// without settings (so no hooks run) or a saved session, Codex `account/rateLimits/read` on
-/// a read-only app-server. Antigravity reports quota to its status line in an idle CLI.
+/// a read-only app-server. Antigravity uses a private ACP /usage command or an idle CLI status line.
 /// All three use their own login.
 pub fn read_account_usage(
     provider: Provider,
@@ -131,7 +131,7 @@ pub fn read_account_usage(
         };
         let now = std::time::SystemTime::now;
         match provider {
-            Provider::Antigravity => antigravity::usage::read(&found.executable),
+            Provider::Antigravity => antigravity::usage::read(&found.executable).await,
             Provider::Claude => {
                 let root = root()?;
                 let config = login_env::var_os("CLAUDE_CONFIG_DIR")
