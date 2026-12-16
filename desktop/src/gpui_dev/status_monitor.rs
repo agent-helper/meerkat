@@ -147,9 +147,6 @@ pub(super) fn panel(view: &Conversation, cx: &mut Context<Conversation>) -> impl
     }
 
     let desktop_card = {
-        let pid_label = desktop_metrics
-            .map(|m| format!("PID {}", m.process.pid))
-            .unwrap_or_else(|| format!("PID {}", std::process::id()));
         let mut card = surface_card("status-monitor-desktop", cx).child(
             div()
                 .flex()
@@ -171,8 +168,7 @@ pub(super) fn panel(view: &Conversation, cx: &mut Context<Conversation>) -> impl
                                 .text_sm()
                                 .font_semibold()
                                 .child("Meerkat Desktop"),
-                        )
-                        .child(pill(pid_label, cx)),
+                        ),
                 )
                 .child(
                     div()
@@ -193,7 +189,7 @@ pub(super) fn panel(view: &Conversation, cx: &mut Context<Conversation>) -> impl
                 div()
                     .flex()
                     .items_center()
-                    .gap_6()
+                    .gap_3()
                     .child(metric_stat(
                         locale.text("CPU", "CPU"),
                         format_cpu_percent(metrics.process.cpu_percent_x10),
@@ -208,14 +204,19 @@ pub(super) fn panel(view: &Conversation, cx: &mut Context<Conversation>) -> impl
                         locale.text("Uptime", "运行时长"),
                         format_uptime(metrics.process.uptime_secs),
                         cx,
-                    )),
+                    ))
+                    .child(metric_stat("PID", metrics.process.pid.to_string(), cx)),
             );
         } else {
             card = card.child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(locale.text("Sampling…", "正在采样…")),
+                    .child(format!(
+                        "{} · PID {}",
+                        locale.text("Sampling…", "正在采样…"),
+                        std::process::id()
+                    )),
             );
         }
         card
@@ -491,7 +492,7 @@ fn host_metrics_body(metrics: HostMetricsView, locale: Locale, cx: &App) -> Div 
             div()
                 .flex()
                 .items_center()
-                .gap_6()
+                .gap_3()
                 .child(metric_stat(
                     locale.text("Host CPU", "Host CPU"),
                     format_cpu_percent(metrics.process.cpu_percent_x10),
@@ -513,8 +514,8 @@ fn host_metrics_body(metrics: HostMetricsView, locale: Locale, cx: &App) -> Div 
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .pt_2()
+                .gap_3()
+                .pt_3()
                 .border_t_1()
                 .border_color(cx.theme().border.opacity(0.6))
                 .child(usage_bar_row(
@@ -537,8 +538,9 @@ fn surface_card(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .id(id)
         .flex()
         .flex_col()
-        .gap_2()
-        .p_3()
+        .gap_3()
+        .px_4()
+        .py_3()
         .rounded_md()
         .border_1()
         .border_color(cx.theme().border)
@@ -560,7 +562,8 @@ fn metric_stat(label: &'static str, value: String, cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(2.))
+        .flex_1()
+        .gap_1()
         .child(
             div()
                 .text_xs()
