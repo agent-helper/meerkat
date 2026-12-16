@@ -102,17 +102,27 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-### GitHub Actions 云端构建
+### Xcode Cloud 构建与分发
 
-[iOS CI](../.github/workflows/ios.yml) 目前只手动触发（Actions → iOS CI → Run workflow），
-push 与 Pull Request 不自动运行；代码和 CI 稳定后再定自动触发策略。
-使用 `macos-26` runner、Rust 1.100.0 与 Xcode 26.6：先构建 Apple SDK，再在 macOS 运行 `MeerkatKit` 单元测试，再以
-`generic/platform=iOS` 编译无签名 Release App，不启动 Simulator，不执行 UI 验证。
-无需 Apple 签名 secrets；不导出可安装的 IPA，也不上传 TestFlight。
+iOS 的持续构建、测试与 TestFlight / App Store Archive 使用 **Xcode Cloud**，生命周期脚本位于 `ios/ci_scripts/`：
 
-运行日志及生成的 `Build.xcresult` 上传至 `meerkat-ios-diagnostics` artifact，保留 14 天，
-失败时也会尝试上传，供后续调试。首次云端构建及依赖解析尚待验证；runner 移除固定 Xcode
-版本后需更新 workflow。扫码、Secure Enclave、Keychain 与交互仍需在 iPhone 真机验证。
+- **`ci_post_clone.sh`**（在 SwiftPM 依赖解析前执行）：
+  1. 根据 `tools/apple-iroh/versions.json` 的内容哈希，从 GitHub Release `apple-iroh-artifacts` 下载预构建的 `apple-iroh-<hash>.tar.gz` 并校验 SHA-256 与 `build-manifest.json`，解压至 `tools/apple-iroh/Artifacts/`（通常耗时数秒，避免每次在 Xcode Cloud 重编 Rust）。若远端尚无对应哈希的预构建包，默认自动回退为源码构建（可设 `MEERKAT_APPLE_IROH_ALLOW_SOURCE_BUILD=0` 禁止回退）。
+  2. 根据 Xcode Cloud 环境变量生成 `ios/Config/Local.xcconfig`：自动写入 `CURRENT_PROJECT_VERSION = $CI_BUILD_NUMBER`，并按需应用可选的签名/云账号/微信 SDK 配置（未配置时保持开源默认构建）。
+- **`ci_pre_xcodebuild.sh`**：在 macOS 上运行 `swift test --package-path ios/MeerkatKit`（因 `MeerkatIroh` 仅含 macOS arm64 与 iOS 真机 arm64 slice，不含 Simulator slice，可设 `MEERKAT_RUN_KIT_TESTS=0` 跳过）。
+
+**预构建 Apple Iroh SDK**：[Apple Iroh SDK Artifacts](../.github/workflows/apple-iroh.yml) 在 `tools/apple-iroh/` 或 `vendor/iroh/` 合入 `main` 时（或手动触发）自动构建 `Iroh.xcframework` 与 Swift bindings，通过 ABI 单元测试后上传至滚动 prerelease `apple-iroh-artifacts`。未修改 SDK 输入时不重复构建。Protobuf 跨端一致性检查由 [PR CI](../.github/workflows/pr-ci.yml) 执行。
+
+**Xcode Cloud Workflow 配置要点**：
+- 工程：`ios/Meerkat.xcodeproj`，Scheme：`Meerkat`，Xcode 版本：26.4 或更高。
+- Action：配置 **Archive**（Deployment Preparation 按需选择 TestFlight / App Store），无需配置 iOS Simulator Test action（单元测试由 `ci_pre_xcodebuild.sh` 执行）。
+- 可选环境变量（全部留空即为默认开源构建）：
+  - `MEERKAT_DEVELOPMENT_TEAM` / `MEERKAT_BUNDLE_ID`：如需覆盖默认团队或 Bundle ID 时设置。
+  - `MEERKAT_GITHUB_TOKEN`：仓库私有或需避免 GitHub 下载限流时设置为只读 PAT（标记为 Secret）。
+  - `MEERKAT_ACCOUNT_ORIGIN`、`MEERKAT_APPLE_SIGN_IN_ENABLED=YES`：启用公有云账号与 Sign in with Apple。
+  - `MEERKAT_WECHAT_ENABLED=YES`、`MEERKAT_WECHAT_APP_ID`、`MEERKAT_WECHAT_UNIVERSAL_LINK`、`MEERKAT_WECHAT_ASSOCIATED_DOMAIN`、`MEERKAT_WECHAT_SDK_URL`（及可选 `MEERKAT_WECHAT_SDK_SHA256`）：按需下载并链接微信 OpenSDK。
+
+扫码、Secure Enclave、Keychain 与交互仍需在 iPhone 真机验证。
 
 ### 本地测试
 
@@ -132,6 +142,7 @@ Secure Enclave、Keychain、扫码与界面交互的最终验收使用真机。�
 真机运行前需在本地 `Config/Local.xcconfig` 中配置自己的 Development Team，并根据签名账户调整 Bundle ID。AppIcon 复用 desktop 项目的 `assets/meerkat-icon-sentry-ivory.png` 原图，缩放为 1024×1024，不包含 macOS 专用的透明边距与阴影。分发方式待后续确定。
 
 ```text
+ci_scripts/                 # Xcode Cloud 钩子（ci_post_clone.sh、ci_pre_xcodebuild.sh）
 Config/                     # 签名配置模板（Signing.xcconfig、Local.xcconfig.example）
 docs/architecture/          # iOS 客户端架构
 docs/design/                # 视觉规范与设备适配
