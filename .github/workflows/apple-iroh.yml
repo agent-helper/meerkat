@@ -1,0 +1,117 @@
+name: Apple Iroh SDK Artifacts
+
+# Prebuilds tools/apple-iroh/Artifacts (Iroh.xcframework + UniFFI Swift bindings)
+# and publishes them to the rolling `apple-iroh-artifacts` GitHub prerelease keyed by
+# sha256(tools/apple-iroh/versions.json)[:12]. Xcode Cloud downloads the matching archive
+# in seconds instead of compiling Rust on every iOS build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/apple-iroh/**'
+      - 'vendor/iroh/**'
+      - '.github/workflows/apple-iroh.yml'
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Rebuild and overwrite even if an artifact for this versions.json hash already exists'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apple-iroh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build & Publish Apple Iroh SDK
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+      RELEASE_TAG: apple-iroh-artifacts
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compute versions.json artifact hash
+        id: hash
+        run: |
+          hash="$(python3 tools/apple-iroh/ci_artifact.py hash)"
+          asset="apple-iroh-${hash}.tar.gz"
+          echo "hash=${hash}" >> "$GITHUB_OUTPUT"
+          echo "asset=${asset}" >> "$GITHUB_OUTPUT"
+          echo "Artifact key: ${asset}"
+
+      - name: Check whether matching artifact already exists
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ steps.hash.outputs.asset }}
+        run: |
+          if [ "${{ inputs.force_rebuild }}" = "true" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq "$ASSET"; then
+            echo "Artifact ${ASSET} already published in release ${RELEASE_TAG}; skipping rebuild."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.existing.outputs.skip != 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust toolchain and iOS target
+        if: steps.existing.outputs.skip != 'true'
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-ios
+          rustup default "$RUSTUP_TOOLCHAIN"
+
+      - name: Build Apple Iroh SDK
+        if: steps.existing.outputs.skip != 'true'
+        run: |
+          xcodebuild -version
+          python3 tools/apple-iroh/build.py --bootstrap
+
+      - name: Test Apple Iroh SDK tooling and Swift ABI
+        if: steps.existing.outputs.skip != 'true'
+        run: |
+          python3 -m unittest discover -s tools/apple-iroh/Tests
+          swift test --package-path tools/apple-iroh
+
+      - name: Pack verified artifact archive
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          ASSET: ${{ steps.hash.outputs.asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apple-iroh-dist"
+          python3 tools/apple-iroh/ci_artifact.py pack --output "$RUNNER_TEMP/apple-iroh-dist/${ASSET}"
+
+      - name: Publish artifact to GitHub Release
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ steps.hash.outputs.asset }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "Apple Iroh Prebuilt SDK Artifacts" \
+              --notes "Rolling prerelease holding prebuilt MeerkatIroh XCFramework archives keyed by tools/apple-iroh/versions.json sha256 for Xcode Cloud." \
+              --prerelease \
+              --target main
+          fi
+          gh release upload "$RELEASE_TAG" \
+            "$RUNNER_TEMP/apple-iroh-dist/${ASSET}" \
+            "$RUNNER_TEMP/apple-iroh-dist/${ASSET}.sha256" \
+            --clobber
