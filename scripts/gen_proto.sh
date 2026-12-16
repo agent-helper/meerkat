@@ -15,9 +15,23 @@ BUF="${BUF:-$(command -v buf || echo "$HOME/go/bin/buf")}"
 # Rust (protox + prost-build, no protoc).
 cargo run -q --manifest-path "$ROOT/Cargo.toml" -p meerkat-protocol-gen -- "$RUST_OUT"
 
-# Swift: build protoc-gen-swift from the exact swift-protobuf version MeerkatKit resolved.
-(cd "$KIT" && swift package resolve >/dev/null)
-CHECKOUT="$KIT/.build/checkouts/swift-protobuf"
+# Swift: build protoc-gen-swift from the exact swift-protobuf version pinned in MeerkatKit.
+if [ -d "$ROOT/tools/apple-iroh/Artifacts/Iroh.xcframework" ]; then
+  (cd "$KIT" && swift package resolve >/dev/null)
+  CHECKOUT="$KIT/.build/checkouts/swift-protobuf"
+else
+  SWIFT_PROTOBUF_VER="$(sed -n 's/.*swift-protobuf\.git", exact: "\([^"]*\)".*/\1/p' "$KIT/Package.swift" | head -n 1)"
+  if [ -z "$SWIFT_PROTOBUF_VER" ]; then
+    echo "error: could not parse pinned swift-protobuf version from $KIT/Package.swift" >&2
+    exit 1
+  fi
+  CHECKOUT="$PLUGIN_DIR/swift-protobuf"
+  if [ ! -d "$CHECKOUT/.git" ] || [ "$(git -C "$CHECKOUT" describe --tags --exact-match 2>/dev/null || true)" != "$SWIFT_PROTOBUF_VER" ]; then
+    rm -rf "$CHECKOUT"
+    mkdir -p "$PLUGIN_DIR"
+    git clone --quiet --depth 1 --branch "$SWIFT_PROTOBUF_VER" https://github.com/apple/swift-protobuf.git "$CHECKOUT"
+  fi
+fi
 REV="$(git -C "$CHECKOUT" rev-parse HEAD)"
 if [ ! -x "$PLUGIN_DIR/protoc-gen-swift" ] || [ "$(cat "$PLUGIN_DIR/revision" 2>/dev/null)" != "$REV" ]; then
   (cd "$CHECKOUT" && swift build -c release --product protoc-gen-swift --scratch-path "$PLUGIN_DIR/build" >/dev/null)

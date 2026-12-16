@@ -110,6 +110,12 @@ jobs:
       - name: Lint desktop diagnostics
         run: cargo clippy --locked -p meerkat --features diagnostics --all-targets -- -D warnings
 
+      - name: Check protobuf schemas and generated Rust and Swift sources
+        run: |
+          curl --fail --silent --show-error --location https://github.com/bufbuild/buf/releases/download/v1.72.0/buf-Darwin-arm64 -o "$RUNNER_TEMP/buf"
+          chmod +x "$RUNNER_TEMP/buf"
+          BUF="$RUNNER_TEMP/buf" scripts/check_proto.sh
+
   windows-installer:
     name: Windows Host installer signatures
     runs-on: windows-2022
