@@ -774,6 +774,7 @@ impl Conversation {
         });
         if crate::cloud_account::configured_origin().is_some() {
             cx.observe(&cloud_account, |_, _, cx| cx.notify()).detach();
+            cloud_account.update(cx, |account, cx| account.ensure_loaded(cx));
             cx.subscribe_in(
                 &cloud_account,
                 window,
@@ -5006,7 +5007,7 @@ impl Conversation {
                                             });
                                             label
                                         })
-                                        .unwrap_or(locale.text("Account…", "账号…"));
+                                        .unwrap_or_else(|| locale.text("Account…", "账号…").into());
                                     menu.item(
                                         PopupMenuItem::new(label).icon(IconName::User).on_click(
                                             move |_, _, cx| {
@@ -5222,26 +5223,42 @@ impl Conversation {
                                 let account = self.cloud_account.read(cx);
                                 let account_label = account.titlebar_tooltip(locale);
                                 let signed_in = account.is_signed_in();
+                                let avatar_image = account.avatar_image();
+                                let account_button = if let Some(image) = avatar_image {
+                                    topbar::control_button(
+                                        "account-toggle",
+                                        account_label,
+                                        None,
+                                        cx,
+                                    )
+                                    .child(
+                                        div().size(px(18.)).rounded_full().overflow_hidden().child(
+                                            img(image)
+                                                .size_full()
+                                                .rounded_full()
+                                                .object_fit(ObjectFit::Cover),
+                                        ),
+                                    )
+                                } else {
+                                    topbar::control(
+                                        "account-toggle",
+                                        IconName::User,
+                                        account_label,
+                                        None,
+                                        cx,
+                                    )
+                                };
                                 controls.child(
                                     topbar::control_surface("account-surface")
                                         .relative()
-                                        .child(
-                                            topbar::control(
-                                                "account-toggle",
-                                                IconName::User,
-                                                account_label,
-                                                None,
-                                                cx,
-                                            )
-                                            .on_click(
-                                                cx.listener(|view, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    view.cloud_account.update(cx, |account, cx| {
-                                                        account.activate_entry(cx);
-                                                    });
-                                                }),
-                                            ),
-                                        )
+                                        .child(account_button.on_click(cx.listener(
+                                            |view, _, _, cx| {
+                                                cx.stop_propagation();
+                                                view.cloud_account.update(cx, |account, cx| {
+                                                    account.activate_entry(cx);
+                                                });
+                                            },
+                                        )))
                                         .when(signed_in, |surface| {
                                             surface.child(
                                                 div()

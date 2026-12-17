@@ -17,7 +17,10 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
     private var githubBinding: CloudAccountAPI.Authorization?
     private(set) var busy = false
     private(set) var message: String?
+    private(set) var profile: CloudAccountAPI.Profile?
     private(set) var providers: [Provider]?
+    private(set) var identities: [CloudAccountAPI.LinkedIdentity] = []
+    private(set) var primaryProvider: Provider?
 
     var available: Bool { api != nil }
     var signedIn: Bool { token != nil }
@@ -45,29 +48,67 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
     }
 
     func refreshProviders() async {
-        guard !busy, let api, let token, providers == nil else { return }
+        guard !busy, let api, let token, profile == nil || providers == nil else { return }
         busy = true
         message = nil
         defer { busy = false }
-        await loadProviders(api, token: token)
+        await loadAccount(api, token: token)
     }
 
-    private func loadProviders(_ api: CloudAccountAPI, token: String) async {
+    func identity(for provider: Provider) -> CloudAccountAPI.LinkedIdentity? {
+        identities.first { $0.provider == provider }
+    }
+
+    func isPrimary(_ provider: Provider) -> Bool {
+        if let item = identity(for: provider) {
+            return item.isPrimary
+        }
+        return primaryProvider == provider
+    }
+
+    private func loadAccount(_ api: CloudAccountAPI, token: String) async {
         do {
-            providers = try await api.providers(bearer: token)
+            let loadedProfile = try await api.profile(bearer: token)
+            profile = loadedProfile
+            primaryProvider = loadedProfile.primaryProvider
         } catch CloudAccountAPI.Failure.unauthorized {
-            do {
-                try credentials?.deleteAccountToken()
-                self.token = nil
-                providers = nil
-                githubBinding = nil
-                message = "账号会话已失效，请重新登录。"
-            } catch {
-                message = "无法清理已失效的账号会话。"
+            clearExpiredSession()
+            return
+        } catch {
+            message = "无法加载账号资料，请重试。"
+        }
+        await loadIdentities(api, token: token)
+    }
+
+    private func loadIdentities(_ api: CloudAccountAPI, token: String) async {
+        do {
+            let response = try await api.identities(bearer: token)
+            providers = response.providers
+            identities = response.identities ?? []
+            if let primary = response.primaryProvider {
+                primaryProvider = primary
             }
+        } catch CloudAccountAPI.Failure.unauthorized {
+            clearExpiredSession()
         } catch {
             providers = nil
+            identities = []
             message = "无法加载已绑定的登录方式，请重试。"
+        }
+    }
+
+    private func clearExpiredSession() {
+        do {
+            try credentials?.deleteAccountToken()
+            self.token = nil
+            profile = nil
+            providers = nil
+            identities = []
+            primaryProvider = nil
+            githubBinding = nil
+            message = "账号会话已失效，请重新登录。"
+        } catch {
+            message = "无法清理已失效的账号会话。"
         }
     }
 
@@ -98,15 +139,18 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             guard let session = try await api.claimLogin(provider, authorization: authorization) else {
                 throw CloudAccountAPI.Failure.invalidResponse
             }
+            let loadedProfile: CloudAccountAPI.Profile
             do {
-                _ = try await api.accountID(bearer: session)
+                loadedProfile = try await api.profile(bearer: session)
                 try credentials.saveAccountToken(session)
             } catch {
                 try? await api.revoke(bearer: session)
                 throw error
             }
             token = session
-            await loadProviders(api, token: session)
+            profile = loadedProfile
+            primaryProvider = loadedProfile.primaryProvider
+            await loadIdentities(api, token: session)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch is CancellationError {
@@ -144,7 +188,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             guard try await api.claimBinding(provider, authorization: authorization, bearer: token) else {
                 throw CloudAccountAPI.Failure.invalidResponse
             }
-            await loadProviders(api, token: token)
+            await loadAccount(api, token: token)
         } catch is CancellationError {
             return
         } catch {
@@ -163,7 +207,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
                 return
             }
             githubBinding = nil
-            await loadProviders(api, token: token)
+            await loadAccount(api, token: token)
         } catch {
             switch error {
             case CloudAccountAPI.Failure.throttled, is URLError: break
@@ -179,6 +223,21 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         message = nil
     }
 
+    func setPrimaryIdentity(_ provider: Provider) async {
+        guard !busy, let api, let token else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            _ = try await api.setPrimaryIdentity(provider, bearer: token)
+            await loadAccount(api, token: token)
+        } catch CloudAccountAPI.Failure.unauthorized {
+            clearExpiredSession()
+        } catch {
+            message = Self.failureMessage(error, fallback: "切换主显示身份失败，请重试。")
+        }
+    }
+
     func signOut() async {
         guard !busy, let api, let token, let credentials else { return }
         busy = true
@@ -187,7 +246,10 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         do {
             try await api.signOut(bearer: token) { try credentials.deleteAccountToken() }
             self.token = nil
+            profile = nil
             providers = nil
+            identities = []
+            primaryProvider = nil
             githubBinding = nil
         } catch {
             message = "退出账号失败，请重试。"
@@ -202,7 +264,10 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         do {
             try await api.deleteAccount(bearer: token) { try credentials.deleteAccountToken() }
             self.token = nil
+            profile = nil
             providers = nil
+            identities = []
+            primaryProvider = nil
             githubBinding = nil
         } catch {
             message = Self.failureMessage(error, fallback: "注销账号失败，请重试。")
@@ -225,7 +290,8 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         try await api.completeApple(
             authorization,
             authorizationCode: credential.authorizationCode,
-            identityToken: credential.identityToken
+            identityToken: credential.identityToken,
+            displayName: credential.displayName
         )
     }
 
@@ -280,29 +346,123 @@ struct CloudAccountSection: View {
     @Environment(CloudAccount.self) private var account
     @State private var confirmingDeletion = false
 
+    private func providerTitle(_ provider: CloudAccount.Provider) -> String {
+        switch provider {
+        case .github: "GitHub"
+        case .wechat: "微信"
+        case .apple: "Apple"
+        }
+    }
+
+    @ViewBuilder
+    private func avatarView(url: URL?, displayName: String?) -> some View {
+        let initial = displayName?.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() }
+        if let url {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    avatarFallback(initial: initial)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+        } else {
+            avatarFallback(initial: initial)
+                .frame(width: 40, height: 40)
+        }
+    }
+
+    @ViewBuilder
+    private func avatarFallback(initial: String?) -> some View {
+        Circle()
+            .fill(Color.accentColor.opacity(0.14))
+            .overlay {
+                if let initial {
+                    Text(initial)
+                        .font(.headline)
+                        .foregroundStyle(Color.accentColor)
+                } else {
+                    Image(systemName: "person.crop.circle")
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func linkedProviderRow(_ provider: CloudAccount.Provider) -> some View {
+        let identity = account.identity(for: provider)
+        let isPrimary = account.isPrimary(provider)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(providerTitle(provider))
+                if let name = identity?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                    Text(name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if isPrimary {
+                Label("当前主账号", systemImage: "checkmark")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("设为主账号") {
+                    Task { await account.setPrimaryIdentity(provider) }
+                }
+                .font(.caption)
+            }
+        }
+    }
+
     var body: some View {
         if account.available {
             Section("账号") {
                 Group {
                     if account.signedIn {
-                        Label("已登录账号", systemImage: "person.crop.circle")
+                        HStack(spacing: 12) {
+                            avatarView(
+                                url: account.profile?.validAvatarURL,
+                                displayName: account.profile?.displayName
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(account.profile?.displayName ?? "已登录账号")
+                                    .font(.headline)
+                                    .lineLimit(1)
+                                if let primary = account.primaryProvider {
+                                    Text("主显示：\(providerTitle(primary))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else if let accountId = account.profile?.accountId {
+                                    Text(accountId.uuidString)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
                         if account.awaitingGitHubBinding {
                             Text("在浏览器授权 GitHub 后，返回这里完成绑定。").foregroundStyle(.secondary)
                             Button("完成绑定") { Task { await account.finishGitHubBinding() } }
                             Button("取消绑定") { account.cancelGitHubBinding() }
                         } else if let providers = account.providers {
                             if providers.contains(.apple) {
-                                Label("已绑定 Apple", systemImage: "checkmark")
+                                linkedProviderRow(.apple)
                             } else {
                                 Button("绑定 Apple") { Task { await account.bind(.apple) } }
                             }
                             if providers.contains(.github) {
-                                Label("已绑定 GitHub", systemImage: "checkmark")
+                                linkedProviderRow(.github)
                             } else {
                                 Button("绑定 GitHub") { Task { await account.bind(.github) } }
                             }
                             if providers.contains(.wechat) {
-                                Label("已绑定微信", systemImage: "checkmark")
+                                linkedProviderRow(.wechat)
                             } else if account.allowsWeChat {
                                 Button("绑定微信") { Task { await account.bind(.wechat) } }
                             }

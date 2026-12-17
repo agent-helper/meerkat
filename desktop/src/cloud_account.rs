@@ -5,7 +5,7 @@ use reqwest::{
     StatusCode,
     blocking::{Client, ClientBuilder, RequestBuilder},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{io::Read, path::PathBuf, process::Command, sync::Arc, time::Duration};
 use url::Url;
 use uuid::Uuid;
@@ -34,11 +34,12 @@ pub(crate) enum Error {
     Browser,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Provider {
     Github,
     Wechat,
+    Apple,
 }
 
 impl Provider {
@@ -46,6 +47,7 @@ impl Provider {
         match self {
             Self::Github => "github",
             Self::Wechat => "wechat_web",
+            Self::Apple => "apple_web",
         }
     }
 }
@@ -101,12 +103,62 @@ impl Login {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct IdentityProfile {
+    pub(crate) provider: Provider,
+    #[serde(default)]
+    pub(crate) display_name: Option<String>,
+    #[serde(default)]
+    pub(crate) avatar_url: Option<String>,
+    #[serde(default)]
+    pub(crate) is_primary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct PrimaryIdentity {
+    pub(crate) primary_provider: Provider,
+    #[serde(default)]
+    pub(crate) name: Option<String>,
+    #[serde(default)]
+    pub(crate) avatar_url: Option<String>,
+}
+
 #[derive(Clone)]
 pub(crate) struct Session {
     pub(crate) account: Uuid,
+    pub(crate) name: Option<String>,
+    pub(crate) avatar_url: Option<String>,
+    pub(crate) primary_provider: Option<Provider>,
     token: String,
     pub(crate) hosts: Vec<String>,
     pub(crate) providers: Option<Vec<Provider>>,
+    pub(crate) identities: Vec<IdentityProfile>,
+}
+
+impl Session {
+    pub(crate) fn display_name(&self) -> Option<&str> {
+        self.name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+    }
+
+    pub(crate) fn identity(&self, provider: Provider) -> Option<&IdentityProfile> {
+        self.identities
+            .iter()
+            .find(|identity| identity.provider == provider)
+    }
+
+    pub(crate) fn apply_primary(&mut self, updated: PrimaryIdentity) {
+        self.primary_provider = Some(updated.primary_provider);
+        if let Some(name) = clean_optional(updated.name) {
+            self.name = Some(name);
+        }
+        self.avatar_url = clean_https_url(updated.avatar_url);
+        for identity in &mut self.identities {
+            identity.is_primary = identity.provider == updated.primary_provider;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -114,9 +166,13 @@ impl Session {
     pub(crate) fn test_signed_in() -> Self {
         Self {
             account: Uuid::nil(),
+            name: None,
+            avatar_url: None,
+            primary_provider: None,
             token: String::new(),
             hosts: Vec::new(),
             providers: None,
+            identities: Vec::new(),
         }
     }
 }
@@ -201,6 +257,44 @@ fn base64url(value: &str, length: usize) -> bool {
         && value
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
+fn clean_optional(value: Option<String>) -> Option<String> {
+    value.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+fn clean_https_url(value: Option<String>) -> Option<String> {
+    let trimmed = clean_optional(value)?;
+    let parsed = Url::parse(&trimmed).ok()?;
+    (parsed.scheme() == "https" && parsed.host_str().is_some()).then_some(trimmed)
+}
+
+pub(crate) fn fetch_avatar_bytes(url: &str) -> Option<Vec<u8>> {
+    const MAX_AVATAR_BYTES: u64 = 2 * 1024 * 1024;
+    let parsed = Url::parse(url.trim()).ok()?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none() {
+        return None;
+    }
+    let client = Cloud::http_builder()
+        .ok()?
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .timeout(Duration::from_secs(10))
+        .build()
+        .ok()?;
+    let response = client.get(parsed).send().ok()?;
+    if response.status() != StatusCode::OK {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    response
+        .take(MAX_AVATAR_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_AVATAR_BYTES {
+        return None;
+    }
+    Some(bytes)
 }
 
 pub(crate) fn configured_origin() -> Option<Url> {
@@ -403,6 +497,12 @@ impl<'a> Cloud<'a> {
         #[derive(Deserialize)]
         struct Identity {
             account_id: Uuid,
+            #[serde(default)]
+            name: Option<String>,
+            #[serde(default)]
+            avatar_url: Option<String>,
+            #[serde(default)]
+            primary_provider: Option<Provider>,
         }
         #[derive(Deserialize)]
         struct Hosts {
@@ -425,17 +525,55 @@ impl<'a> Cloud<'a> {
         #[derive(Deserialize)]
         struct Identities {
             providers: Vec<Provider>,
+            #[serde(default)]
+            primary_provider: Option<Provider>,
+            #[serde(default)]
+            identities: Vec<IdentityProfile>,
         }
-        let providers = get("v1/account-auth/identities")
+        let parsed_identities = get("v1/account-auth/identities")
             .and_then(parse::<Identities>)
-            .ok()
-            .map(|identities| identities.providers);
+            .ok();
+        let (providers, identities_primary, identities) = match parsed_identities {
+            Some(parsed) => {
+                let profiles = parsed
+                    .identities
+                    .into_iter()
+                    .map(|mut item| {
+                        item.display_name = clean_optional(item.display_name);
+                        item.avatar_url = clean_https_url(item.avatar_url);
+                        item
+                    })
+                    .collect();
+                (Some(parsed.providers), parsed.primary_provider, profiles)
+            }
+            None => (None, None, Vec::new()),
+        };
         Ok(Session {
             account: identity.account_id,
+            name: clean_optional(identity.name),
+            avatar_url: clean_https_url(identity.avatar_url),
+            primary_provider: identity.primary_provider.or(identities_primary),
             token,
             hosts: hosts.hosts,
             providers,
+            identities,
         })
+    }
+
+    pub(crate) fn set_primary_identity(
+        &self,
+        session: &Session,
+        provider: Provider,
+    ) -> Result<PrimaryIdentity, Error> {
+        let response = expect(
+            self.http
+                .put(self.url("v1/account-auth/primary-identity"))
+                .bearer_auth(&session.token)
+                .json(&serde_json::json!({ "provider": provider }))
+                .send(),
+            StatusCode::OK,
+        )?;
+        parse(response)
     }
 
     pub(crate) fn logout(&self, session: &Session) -> Result<(), Error> {
@@ -588,6 +726,7 @@ fn remove_token(origin: &Url) -> Result<(), Error> {
 
 #[cfg(test)]
 struct MockRequest<'a> {
+    method: &'a str,
     path: &'a str,
     bearer: Option<&'a str>,
     body: Option<serde_json::Value>,
@@ -616,7 +755,10 @@ fn with_mock_cloud(requests: Vec<MockRequest<'static>>, test: impl FnOnce(&Cloud
                 .map(Result::unwrap)
                 .take_while(|line| !line.is_empty())
                 .collect::<Vec<_>>();
-            assert_eq!(headers[0], format!("POST {} HTTP/1.1", expected.path));
+            assert_eq!(
+                headers[0],
+                format!("{} {} HTTP/1.1", expected.method, expected.path)
+            );
             let field = |name: &str| {
                 headers
                     .iter()
@@ -668,12 +810,17 @@ const TEST_SESSION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 pub(crate) fn logout_with_test_session() {
     let session = Session {
         account: Uuid::nil(),
+        name: None,
+        avatar_url: None,
+        primary_provider: None,
         token: TEST_SESSION.into(),
         hosts: vec![],
         providers: Some(vec![Provider::Wechat]),
+        identities: vec![],
     };
     with_mock_cloud(
         vec![MockRequest {
+            method: "POST",
             path: "/v1/logout",
             bearer: Some(TEST_SESSION),
             body: None,
@@ -718,6 +865,7 @@ mod tests {
         with_mock_cloud(
             vec![
                 MockRequest {
+                    method: "POST",
                     path: "/v1/account-auth/desktop/start",
                     bearer: None,
                     body: None,
@@ -725,6 +873,7 @@ mod tests {
                     response: chooser,
                 },
                 MockRequest {
+                    method: "POST",
                     path: "/v1/account-auth/login/claim?id=00000000-0000-0000-0000-000000000001",
                     bearer: Some(CLAIM),
                     body: None,
@@ -732,6 +881,7 @@ mod tests {
                     response: String::new(),
                 },
                 MockRequest {
+                    method: "POST",
                     path: "/v1/account-auth/bind/start",
                     bearer: Some(TEST_SESSION),
                     body: Some(serde_json::json!({"channel":"github"})),
@@ -739,6 +889,7 @@ mod tests {
                     response: browser.clone(),
                 },
                 MockRequest {
+                    method: "POST",
                     path: BIND_CLAIM,
                     bearer: Some(TEST_SESSION),
                     body: Some(serde_json::json!({"claim_token":CLAIM})),
@@ -746,26 +897,48 @@ mod tests {
                     response: serde_json::json!({"provider":"github"}).to_string(),
                 },
                 MockRequest {
+                    method: "POST",
                     path: "/v1/account-auth/bind/start",
                     bearer: Some(TEST_SESSION),
                     body: Some(serde_json::json!({"channel":"wechat_web"})),
                     status: "200 OK",
-                    response: browser,
+                    response: browser.clone(),
                 },
                 MockRequest {
+                    method: "POST",
                     path: BIND_CLAIM,
                     bearer: Some(TEST_SESSION),
                     body: Some(serde_json::json!({"claim_token":CLAIM})),
                     status: "409 Conflict",
                     response: serde_json::json!({"error":"identity_conflict"}).to_string(),
                 },
+                MockRequest {
+                    method: "POST",
+                    path: "/v1/account-auth/bind/start",
+                    bearer: Some(TEST_SESSION),
+                    body: Some(serde_json::json!({"channel":"apple_web"})),
+                    status: "200 OK",
+                    response: browser,
+                },
+                MockRequest {
+                    method: "POST",
+                    path: BIND_CLAIM,
+                    bearer: Some(TEST_SESSION),
+                    body: Some(serde_json::json!({"claim_token":CLAIM})),
+                    status: "200 OK",
+                    response: serde_json::json!({"provider":"apple"}).to_string(),
+                },
             ],
             |cloud| {
                 let session = Session {
                     account: Uuid::nil(),
+                    name: None,
+                    avatar_url: None,
+                    primary_provider: None,
                     token: TEST_SESSION.into(),
                     hosts: vec![],
                     providers: None,
+                    identities: vec![],
                 };
                 let login = cloud.start().unwrap();
                 assert!(cloud.finish(&login).unwrap().is_none());
@@ -779,6 +952,106 @@ mod tests {
                     cloud.finish_binding(&session, &binding),
                     Err(Error::IdentityConflict)
                 ));
+                let binding = cloud.start_binding(&session, Provider::Apple).unwrap();
+                assert!(matches!(
+                    cloud.finish_binding(&session, &binding),
+                    Ok(Some(Provider::Apple))
+                ));
+            },
+        );
+    }
+
+    #[test]
+    fn session_loads_profile_identities_and_switches_primary() {
+        let account_id = Uuid::parse_str("00000000-0000-0000-0000-000000000042").unwrap();
+        with_mock_cloud(
+            vec![
+                MockRequest {
+                    method: "GET",
+                    path: "/v1/me",
+                    bearer: Some(TEST_SESSION),
+                    body: None,
+                    status: "200 OK",
+                    response: serde_json::json!({
+                        "account_id": account_id,
+                        "name": "The Octocat",
+                        "avatar_url": "https://avatars.githubusercontent.com/u/42",
+                        "primary_provider": "github",
+                    })
+                    .to_string(),
+                },
+                MockRequest {
+                    method: "GET",
+                    path: "/v1/hosts",
+                    bearer: Some(TEST_SESSION),
+                    body: None,
+                    status: "200 OK",
+                    response: serde_json::json!({ "hosts": [] }).to_string(),
+                },
+                MockRequest {
+                    method: "GET",
+                    path: "/v1/account-auth/identities",
+                    bearer: Some(TEST_SESSION),
+                    body: None,
+                    status: "200 OK",
+                    response: serde_json::json!({
+                        "providers": ["github", "apple"],
+                        "primary_provider": "github",
+                        "identities": [
+                            {
+                                "provider": "github",
+                                "display_name": "The Octocat",
+                                "avatar_url": "https://avatars.githubusercontent.com/u/42",
+                                "is_primary": true,
+                            },
+                            {
+                                "provider": "apple",
+                                "display_name": "Octo Apple",
+                                "avatar_url": null,
+                                "is_primary": false,
+                            }
+                        ]
+                    })
+                    .to_string(),
+                },
+                MockRequest {
+                    method: "PUT",
+                    path: "/v1/account-auth/primary-identity",
+                    bearer: Some(TEST_SESSION),
+                    body: Some(serde_json::json!({"provider": "apple"})),
+                    status: "200 OK",
+                    response: serde_json::json!({
+                        "primary_provider": "apple",
+                        "name": "Octo Apple",
+                        "avatar_url": null,
+                    })
+                    .to_string(),
+                },
+            ],
+            |cloud| {
+                let mut session = cloud.session(TEST_SESSION.into()).unwrap();
+                assert_eq!(session.account, account_id);
+                assert_eq!(session.display_name(), Some("The Octocat"));
+                assert_eq!(
+                    session.avatar_url.as_deref(),
+                    Some("https://avatars.githubusercontent.com/u/42")
+                );
+                assert_eq!(session.primary_provider, Some(Provider::Github));
+                assert_eq!(
+                    session.providers.as_deref(),
+                    Some(&[Provider::Github, Provider::Apple][..])
+                );
+                assert_eq!(session.identities.len(), 2);
+
+                let updated = cloud
+                    .set_primary_identity(&session, Provider::Apple)
+                    .unwrap();
+                session.apply_primary(updated);
+                assert_eq!(session.primary_provider, Some(Provider::Apple));
+                assert_eq!(session.display_name(), Some("Octo Apple"));
+                assert_eq!(session.avatar_url, None);
+                assert!(session.identity(Provider::Apple).unwrap().is_primary);
+                assert!(!session.identity(Provider::Github).unwrap().is_primary);
             },
         );
     }

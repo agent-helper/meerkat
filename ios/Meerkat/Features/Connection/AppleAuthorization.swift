@@ -8,6 +8,7 @@ final class AppleAuthorization: NSObject {
     struct Credentials: Sendable {
         let authorizationCode: String
         let identityToken: String
+        let displayName: String?
     }
 
     private var controller: ASAuthorizationController?
@@ -16,7 +17,7 @@ final class AppleAuthorization: NSObject {
     func authorize(nonce: String) async throws -> Credentials {
         try await withCheckedThrowingContinuation { continuation in
             let request = ASAuthorizationAppleIDProvider().createRequest()
-            request.requestedScopes = []
+            request.requestedScopes = [.fullName]
             request.nonce = Self.sha256Hex(nonce)
             let controller = ASAuthorizationController(authorizationRequests: [request])
             controller.delegate = self
@@ -50,7 +51,16 @@ extension AppleAuthorization: ASAuthorizationControllerDelegate {
            let tokenData = credential.identityToken,
            let code = String(data: codeData, encoding: .utf8), !code.isEmpty,
            let token = String(data: tokenData, encoding: .utf8), !token.isEmpty {
-            outcome = .success(Credentials(authorizationCode: code, identityToken: token))
+            let displayName: String? = credential.fullName.flatMap { components in
+                let formatted = PersonNameComponentsFormatter.localizedString(from: components, style: .default)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return formatted.isEmpty ? nil : formatted
+            }
+            outcome = .success(Credentials(
+                authorizationCode: code,
+                identityToken: token,
+                displayName: displayName
+            ))
         } else {
             outcome = .failure(CloudAccountAPI.Failure.invalidResponse)
         }

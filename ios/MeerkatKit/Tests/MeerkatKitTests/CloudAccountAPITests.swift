@@ -167,3 +167,74 @@ private actor CloudFixture {
         "identity_token": "id-jwt",
     ])
 }
+
+@Test func profileIdentitiesAndPrimarySwitchDecodeCloudPayloads() async throws {
+    let accountId = UUID(uuidString: "00000000-0000-0000-0000-000000000042")!
+    let session = String(repeating: "s", count: 43)
+    let fixture = CloudFixture([
+        .init(status: 200, body: """
+        {
+          "account_id": "\(accountId.uuidString)",
+          "name": "The Octocat",
+          "avatar_url": "https://avatars.githubusercontent.com/u/42",
+          "primary_provider": "github"
+        }
+        """),
+        .init(status: 200, body: """
+        {
+          "providers": ["github", "apple"],
+          "primary_provider": "github",
+          "identities": [
+            {
+              "provider": "github",
+              "display_name": "The Octocat",
+              "avatar_url": "https://avatars.githubusercontent.com/u/42",
+              "is_primary": true
+            },
+            {
+              "provider": "apple",
+              "display_name": "Octo Apple",
+              "avatar_url": null,
+              "is_primary": false
+            }
+          ]
+        }
+        """),
+        .init(status: 200, body: """
+        {
+          "primary_provider": "apple",
+          "name": "Octo Apple",
+          "avatar_url": null
+        }
+        """),
+    ])
+    let api = CloudAccountAPI(origin: URL(string: "https://accounts.example.com")!) { try await fixture.send($0) }
+
+    let profile = try await api.profile(bearer: session)
+    #expect(profile.accountId == accountId)
+    #expect(profile.displayName == "The Octocat")
+    #expect(profile.validAvatarURL?.absoluteString == "https://avatars.githubusercontent.com/u/42")
+    #expect(profile.primaryProvider == .github)
+
+    let identities = try await api.identities(bearer: session)
+    #expect(identities.providers == [.github, .apple])
+    #expect(identities.primaryProvider == .github)
+    #expect(identities.identities?.count == 2)
+    #expect(identities.identities?[0].isPrimary == true)
+    #expect(identities.identities?[1].displayName == "Octo Apple")
+
+    let updated = try await api.setPrimaryIdentity(.apple, bearer: session)
+    #expect(updated.primaryProvider == .apple)
+    #expect(updated.name == "Octo Apple")
+    #expect(updated.avatarUrl == nil)
+
+    let requests = await fixture.requests
+    #expect(requests.map { $0.url?.path } == [
+        "/v1/me",
+        "/v1/account-auth/identities",
+        "/v1/account-auth/primary-identity",
+    ])
+    #expect(requests[2].httpMethod == "PUT")
+    let switchBody = try #require(requests[2].httpBody)
+    #expect(try JSONSerialization.jsonObject(with: switchBody) as? [String: String] == ["provider": "apple"])
+}

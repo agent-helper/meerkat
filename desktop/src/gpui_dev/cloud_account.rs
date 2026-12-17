@@ -2,8 +2,11 @@
 
 use super::settings::{card, row, section, section_with_heading};
 use super::*;
-use crate::cloud_account::{BrowserFlow, Cloud, Error, LocalHost, Login, Provider, Session};
+use crate::cloud_account::{
+    BrowserFlow, Cloud, Error, LocalHost, Login, PrimaryIdentity, Provider, Session,
+};
 use gpui_kit::{assets::IconName, base::StyledExt};
+use std::sync::Arc;
 use url::Url;
 
 #[derive(Clone)]
@@ -20,6 +23,7 @@ enum Action {
     Refresh,
     SignIn,
     Bind(Provider),
+    SetPrimary(Provider),
     CheckBrowser,
     ReopenBrowser,
     CancelBrowser,
@@ -31,6 +35,7 @@ enum Outcome {
     Status(Box<Status>),
     Pending,
     Claimed(String),
+    PrimaryUpdated(PrimaryIdentity),
     BrowserOpened,
 }
 
@@ -57,6 +62,9 @@ pub(super) struct Account {
     pending_activate: bool,
     open_settings_on_error: bool,
     poll: Option<Task<()>>,
+    avatar_url: Option<String>,
+    avatar_image: Option<Arc<RenderImage>>,
+    avatar_task: Option<Task<()>>,
 }
 
 impl EventEmitter<AccountEvent> for Account {}
@@ -80,6 +88,9 @@ impl Account {
             pending_activate: false,
             open_settings_on_error: false,
             poll: None,
+            avatar_url: None,
+            avatar_image: None,
+            avatar_task: None,
         }
     }
 
@@ -113,11 +124,11 @@ impl Account {
         }
     }
 
-    pub(super) fn menu_label(&self, locale: Locale) -> &'static str {
+    pub(super) fn menu_label(&self, locale: Locale) -> SharedString {
         menu_label_for_status(&self.status, locale)
     }
 
-    pub(super) fn titlebar_tooltip(&self, locale: Locale) -> &'static str {
+    pub(super) fn titlebar_tooltip(&self, locale: Locale) -> SharedString {
         titlebar_tooltip_for_status(&self.status, locale)
     }
 
@@ -125,8 +136,50 @@ impl Account {
         matches!(self.status, Status::SignedIn(_) | Status::Binding(_, _))
     }
 
+    pub(super) fn display_name(&self) -> Option<&str> {
+        match &self.status {
+            Status::SignedIn(session) | Status::Binding(session, _) => session.display_name(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn avatar_image(&self) -> Option<Arc<RenderImage>> {
+        self.avatar_image.clone()
+    }
+
     pub(super) fn sidebar_summary(&self, locale: Locale) -> (SharedString, SharedString) {
         sidebar_summary_for_status(&self.status, self.busy, locale)
+    }
+
+    fn sync_avatar(&mut self, cx: &mut Context<Self>) {
+        let desired_url = match &self.status {
+            Status::SignedIn(session) | Status::Binding(session, _) => session.avatar_url.clone(),
+            _ => None,
+        };
+        if desired_url == self.avatar_url {
+            return;
+        }
+        self.avatar_url = desired_url.clone();
+        self.avatar_image = None;
+        self.avatar_task = None;
+        let Some(url) = desired_url else {
+            return;
+        };
+        let fetch_url = url.clone();
+        let task = cx.background_spawn(async move {
+            let bytes = crate::cloud_account::fetch_avatar_bytes(&fetch_url)?;
+            decode_avatar_image(&bytes)
+        });
+        self.avatar_task = Some(cx.spawn(async move |this, cx| {
+            let image = task.await;
+            let _ = this.update(cx, |account, cx| {
+                if account.avatar_url.as_deref() == Some(url.as_str()) {
+                    account.avatar_image = image;
+                    account.avatar_task = None;
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
@@ -167,6 +220,11 @@ impl Account {
                         {
                             session.hosts.push(endpoint);
                             session.hosts.sort();
+                        }
+                    }
+                    Ok(Outcome::PrimaryUpdated(updated)) => {
+                        if let Status::SignedIn(session) = &mut account.status {
+                            session.apply_primary(updated);
                         }
                     }
                     Err(error) => {
@@ -217,6 +275,7 @@ impl Account {
                 {
                     cx.emit(AccountEvent::OpenSettings);
                 }
+                account.sync_avatar(cx);
                 cx.notify();
             });
         })
@@ -263,11 +322,18 @@ fn perform(
             let Some(provider) = cloud.finish_binding(&session, &login)? else {
                 return Ok(Outcome::Pending);
             };
+            if let Ok(Some(refreshed)) = cloud.restore() {
+                return Ok(Outcome::Status(Box::new(Status::SignedIn(refreshed))));
+            }
             let providers = session.providers.get_or_insert_with(Vec::new);
             if !providers.contains(&provider) {
                 providers.push(provider);
             }
             Ok(Outcome::Status(Box::new(Status::SignedIn(session))))
+        }
+        (Action::SetPrimary(provider), Status::SignedIn(session)) => {
+            let updated = cloud.set_primary_identity(&session, provider)?;
+            Ok(Outcome::PrimaryUpdated(updated))
         }
         (Action::Claim, Status::SignedIn(session)) => {
             let host = host.ok_or(Error::HostUnavailable)?;
@@ -329,24 +395,66 @@ fn activation_for_status(status: &Status, busy: bool) -> Activation {
     }
 }
 
-fn menu_label_for_status(status: &Status, locale: Locale) -> &'static str {
+fn provider_label(provider: Provider, locale: Locale) -> &'static str {
+    match provider {
+        Provider::Github => "GitHub",
+        Provider::Wechat => locale.text("WeChat", "微信"),
+        Provider::Apple => "Apple",
+    }
+}
+
+fn initial_char(name: Option<&str>) -> Option<String> {
+    let first = name?.trim().chars().next()?;
+    Some(first.to_uppercase().collect())
+}
+
+fn decode_avatar_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    let decoded = image::load_from_memory(bytes).ok()?;
+    let resized = if decoded.width() > 128 || decoded.height() > 128 {
+        decoded.resize_to_fill(128, 128, image::imageops::FilterType::Triangle)
+    } else {
+        decoded
+    };
+    let mut pixels = resized.to_rgba8();
+    // RenderImage expects BGRA pixels.
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
+}
+
+fn menu_label_for_status(status: &Status, locale: Locale) -> SharedString {
     match status {
-        Status::Unknown => locale.text("Account…", "账号…"),
-        Status::SignedOut => locale.text("Sign in…", "登录账号…"),
-        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…"),
-        Status::SignedIn(_) | Status::Binding(_, _) => {
-            locale.text("Account (Signed in)…", "账号（已登录）…")
+        Status::Unknown => locale.text("Account…", "账号…").into(),
+        Status::SignedOut => locale.text("Sign in…", "登录账号…").into(),
+        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…").into(),
+        Status::SignedIn(session) | Status::Binding(session, _) => {
+            if let Some(name) = session.display_name() {
+                format!("{name}…").into()
+            } else {
+                locale
+                    .text("Account (Signed in)…", "账号（已登录）…")
+                    .into()
+            }
         }
     }
 }
 
-fn titlebar_tooltip_for_status(status: &Status, locale: Locale) -> &'static str {
+fn titlebar_tooltip_for_status(status: &Status, locale: Locale) -> SharedString {
     match status {
-        Status::Unknown => locale.text("Account", "账号"),
-        Status::SignedOut => locale.text("Sign in to account", "登录账号"),
-        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…"),
-        Status::SignedIn(_) | Status::Binding(_, _) => {
-            locale.text("Account (Signed in)", "账号（已登录）")
+        Status::Unknown => locale.text("Account", "账号").into(),
+        Status::SignedOut => locale.text("Sign in to account", "登录账号").into(),
+        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…").into(),
+        Status::SignedIn(session) | Status::Binding(session, _) => {
+            if let Some(name) = session.display_name() {
+                if locale == Locale::Chinese {
+                    format!("{name}（已登录）").into()
+                } else {
+                    format!("{name} (Signed in)").into()
+                }
+            } else {
+                locale.text("Account (Signed in)", "账号（已登录）").into()
+            }
         }
     }
 }
@@ -381,39 +489,90 @@ fn sidebar_summary_for_status(
                 .into(),
         ),
         Status::SignedIn(session) | Status::Binding(session, _) => {
+            let title: SharedString = session
+                .display_name()
+                .map(SharedString::from)
+                .unwrap_or_else(|| locale.text("Account", "账号").into());
+            let prefix = session
+                .primary_provider
+                .map(|provider| provider_label(provider, locale))
+                .unwrap_or_else(|| locale.text("Signed in", "已登录"));
             let subtitle = match session.hosts.len() {
-                0 => locale.text("Signed in", "已登录").into(),
-                1 => locale
-                    .text("Signed in · 1 Host", "已登录 · 1 台 Host")
-                    .into(),
-                count => if locale == Locale::Chinese {
-                    format!("已登录 · {count} 台 Host")
-                } else {
-                    format!("Signed in · {count} Hosts")
+                0 => {
+                    if session.primary_provider.is_some() {
+                        format!("{prefix} · {}", locale.text("Signed in", "已登录")).into()
+                    } else {
+                        locale.text("Signed in", "已登录").into()
+                    }
                 }
-                .into(),
+                1 => {
+                    if locale == Locale::Chinese {
+                        format!("{prefix} · 1 台 Host").into()
+                    } else {
+                        format!("{prefix} · 1 Host").into()
+                    }
+                }
+                count => {
+                    if locale == Locale::Chinese {
+                        format!("{prefix} · {count} 台 Host").into()
+                    } else {
+                        format!("{prefix} · {count} Hosts").into()
+                    }
+                }
             };
-            (locale.text("Account", "账号").into(), subtitle)
+            (title, subtitle)
         }
     }
 }
 
-fn avatar_badge(signed_in: bool, size_px: f32, cx: &App) -> Div {
+pub(super) fn avatar_badge_view(
+    image: Option<Arc<RenderImage>>,
+    name: Option<&str>,
+    signed_in: bool,
+    size_px: f32,
+    cx: &App,
+) -> Div {
+    if let Some(image) = image {
+        return div()
+            .size(px(size_px))
+            .flex_none()
+            .rounded_full()
+            .overflow_hidden()
+            .bg(cx.theme().secondary)
+            .child(
+                img(image)
+                    .size_full()
+                    .rounded_full()
+                    .object_fit(ObjectFit::Cover),
+            );
+    }
     let icon_size = size_px * 0.48;
     let (bg, fg) = if signed_in {
         (cx.theme().success.opacity(0.14), cx.theme().success)
     } else {
         (cx.theme().secondary, cx.theme().muted_foreground)
     };
-    div()
+    let badge = div()
         .size(px(size_px))
         .flex_none()
         .rounded_full()
         .bg(bg)
         .flex()
         .items_center()
-        .justify_center()
-        .child(Icon::new(IconName::User).size(px(icon_size)).text_color(fg))
+        .justify_center();
+    if signed_in && let Some(initial) = initial_char(name) {
+        badge
+            .text_size(px((size_px * 0.42).max(11.)))
+            .font_semibold()
+            .text_color(fg)
+            .child(initial)
+    } else {
+        badge.child(Icon::new(IconName::User).size(px(icon_size)).text_color(fg))
+    }
+}
+
+fn avatar_badge(signed_in: bool, size_px: f32, cx: &App) -> Div {
+    avatar_badge_view(None, None, signed_in, size_px, cx)
 }
 
 pub(super) fn render_content(
@@ -558,6 +717,14 @@ pub(super) fn render_content(
                     ),
                     locale.text("Finish linking", "完成绑定"),
                 ),
+                BrowserFlow::Bind(Provider::Apple) => (
+                    locale.text("Link Apple", "绑定 Apple"),
+                    locale.text(
+                        "Authorize Apple in your browser, then return here to finish linking.",
+                        "请在浏览器中授权 Apple，然后返回这里完成绑定。",
+                    ),
+                    locale.text("Finish linking", "完成绑定"),
+                ),
             };
             card(cx)
                 .p_4()
@@ -623,6 +790,21 @@ pub(super) fn render_content(
         Status::SignedIn(session) => {
             let account_id = session.account.to_string();
             let copy_id = account_id.clone();
+            let title: SharedString = session
+                .display_name()
+                .map(SharedString::from)
+                .unwrap_or_else(|| locale.text("Signed in", "已登录").into());
+            let status_badge: SharedString = match session.primary_provider {
+                Some(provider) => {
+                    let provider_name = provider_label(provider, locale);
+                    if locale == Locale::Chinese {
+                        format!("主显示：{provider_name}").into()
+                    } else {
+                        format!("Primary: {provider_name}").into()
+                    }
+                }
+                None => locale.text("Active", "有效").into(),
+            };
             card(cx).p_4().gap_3().child(
                 div()
                     .flex()
@@ -636,7 +818,13 @@ pub(super) fn render_content(
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(avatar_badge(true, 44., cx))
+                            .child(avatar_badge_view(
+                                account.avatar_image(),
+                                session.display_name(),
+                                true,
+                                44.,
+                                cx,
+                            ))
                             .child(
                                 div()
                                     .flex_1()
@@ -649,13 +837,17 @@ pub(super) fn render_content(
                                             .flex()
                                             .items_center()
                                             .gap_2()
+                                            .min_w_0()
                                             .child(
-                                                div().text_sm().font_semibold().child(
-                                                    locale.text("Signed in", "已登录"),
-                                                ),
+                                                div()
+                                                    .truncate()
+                                                    .text_sm()
+                                                    .font_semibold()
+                                                    .child(title),
                                             )
                                             .child(
                                                 div()
+                                                    .flex_none()
                                                     .flex()
                                                     .items_center()
                                                     .gap_1()
@@ -671,7 +863,7 @@ pub(super) fn render_content(
                                                             .rounded_full()
                                                             .bg(cx.theme().success),
                                                     )
-                                                    .child(locale.text("Active", "有效")),
+                                                    .child(status_badge),
                                             ),
                                     )
                                     .child(
@@ -761,10 +953,34 @@ pub(super) fn render_content(
         let provider_rows = match &session.providers {
             Some(providers) => {
                 let provider_row = |provider: Provider,
-                                    id: &'static str,
+                                    bind_id: &'static str,
+                                    primary_id: &'static str,
                                     name: &'static str,
                                     bind_label: &'static str| {
                     let linked = providers.contains(&provider);
+                    let identity = session.identity(provider);
+                    let is_primary = linked
+                        && (identity.is_some_and(|item| item.is_primary)
+                            || session.primary_provider == Some(provider));
+                    let subtitle: SharedString = if linked {
+                        let identity_name = identity.and_then(|item| item.display_name.as_deref());
+                        match (identity_name, is_primary) {
+                            (Some(display), true) => format!(
+                                "{display} · {}",
+                                locale.text("Primary display identity", "当前主显示身份")
+                            )
+                            .into(),
+                            (Some(display), false) => display.to_owned().into(),
+                            (None, true) => locale
+                                .text("Primary display identity", "当前主显示身份")
+                                .into(),
+                            (None, false) => locale
+                                .text("Can be used to sign in to this account", "可用于登录此账号")
+                                .into(),
+                        }
+                    } else {
+                        locale.text("Not linked", "尚未绑定").into()
+                    };
                     row()
                         .child(
                             div()
@@ -774,16 +990,11 @@ pub(super) fn render_content(
                                 .flex_col()
                                 .gap_0p5()
                                 .child(div().text_sm().child(name))
-                                .child(div().text_xs().text_color(muted).child(if linked {
-                                    locale.text(
-                                        "Can be used to sign in to this account",
-                                        "可用于登录此账号",
-                                    )
-                                } else {
-                                    locale.text("Not linked", "尚未绑定")
-                                })),
+                                .child(
+                                    div().truncate().text_xs().text_color(muted).child(subtitle),
+                                ),
                         )
-                        .child(if linked {
+                        .child(if is_primary {
                             div()
                                 .flex_none()
                                 .flex()
@@ -796,24 +1007,42 @@ pub(super) fn render_content(
                                 .text_xs()
                                 .text_color(cx.theme().success)
                                 .child(Icon::new(IconName::Check).size(px(12.)))
-                                .child(locale.text("Linked", "已绑定"))
+                                .child(locale.text("Primary", "当前主账号"))
                                 .into_any_element()
+                        } else if linked {
+                            button(
+                                primary_id,
+                                locale.text("Set as primary", "设为主账号"),
+                                Action::SetPrimary(provider),
+                                false,
+                            )
+                            .into_any_element()
                         } else {
-                            button(id, bind_label, Action::Bind(provider), false).into_any_element()
+                            button(bind_id, bind_label, Action::Bind(provider), false)
+                                .into_any_element()
                         })
                 };
                 vec![
                     provider_row(
                         Provider::Github,
                         "cloud-bind-github",
+                        "cloud-primary-github",
                         "GitHub",
                         locale.text("Link GitHub", "绑定 GitHub"),
                     ),
                     provider_row(
                         Provider::Wechat,
                         "cloud-bind-wechat",
+                        "cloud-primary-wechat",
                         locale.text("WeChat", "微信"),
                         locale.text("Link WeChat", "绑定微信"),
+                    ),
+                    provider_row(
+                        Provider::Apple,
+                        "cloud-bind-apple",
+                        "cloud-primary-apple",
+                        "Apple",
+                        locale.text("Link Apple", "绑定 Apple"),
                     ),
                 ]
             }
@@ -996,14 +1225,23 @@ mod tests {
             menu_label_for_status(&Status::SignedOut, Locale::Chinese),
             "登录账号…"
         );
-        let session = crate::cloud_account::Session::test_signed_in();
+        let mut session = crate::cloud_account::Session::test_signed_in();
         assert_eq!(
             menu_label_for_status(&Status::SignedIn(session.clone()), Locale::English),
             "Account (Signed in)…"
         );
         assert_eq!(
-            menu_label_for_status(&Status::SignedIn(session), Locale::Chinese),
+            menu_label_for_status(&Status::SignedIn(session.clone()), Locale::Chinese),
             "账号（已登录）…"
+        );
+        session.name = Some("Octocat".into());
+        assert_eq!(
+            menu_label_for_status(&Status::SignedIn(session.clone()), Locale::English),
+            "Octocat…"
+        );
+        assert_eq!(
+            menu_label_for_status(&Status::SignedIn(session), Locale::Chinese),
+            "Octocat…"
         );
     }
 
@@ -1022,11 +1260,21 @@ mod tests {
             sidebar_summary_for_status(&Status::SignedIn(session.clone()), false, Locale::Chinese),
             ("账号".into(), "已登录".into())
         );
+        session.name = Some("The Octocat".into());
+        session.primary_provider = Some(crate::cloud_account::Provider::Github);
+        assert_eq!(
+            titlebar_tooltip_for_status(&Status::SignedIn(session.clone()), Locale::Chinese),
+            "The Octocat（已登录）"
+        );
+        assert_eq!(
+            sidebar_summary_for_status(&Status::SignedIn(session.clone()), false, Locale::Chinese),
+            ("The Octocat".into(), "GitHub · 已登录".into())
+        );
         session.hosts.push("a".repeat(64));
         session.hosts.push("b".repeat(64));
         assert_eq!(
             sidebar_summary_for_status(&Status::SignedIn(session), false, Locale::Chinese),
-            ("账号".into(), "已登录 · 2 台 Host".into())
+            ("The Octocat".into(), "GitHub · 2 台 Host".into())
         );
     }
 

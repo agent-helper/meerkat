@@ -23,6 +23,48 @@ public struct CloudAccountAPI: Sendable {
         public let expiresIn: Int
     }
 
+    public struct Profile: Decodable, Equatable, Sendable {
+        public let accountId: UUID
+        public let name: String?
+        public let avatarUrl: String?
+        public let primaryProvider: Provider?
+
+        public var displayName: String? {
+            let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+
+        public var validAvatarURL: URL? {
+            guard let raw = avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty,
+                  let url = URL(string: raw),
+                  url.scheme == "https",
+                  url.host != nil else {
+                return nil
+            }
+            return url
+        }
+    }
+
+    public struct LinkedIdentity: Decodable, Equatable, Sendable {
+        public let provider: Provider
+        public let displayName: String?
+        public let avatarUrl: String?
+        public let isPrimary: Bool
+    }
+
+    public struct IdentitiesResponse: Decodable, Equatable, Sendable {
+        public let providers: [Provider]
+        public let primaryProvider: Provider?
+        public let identities: [LinkedIdentity]?
+    }
+
+    public struct PrimaryIdentityResult: Decodable, Equatable, Sendable {
+        public let primaryProvider: Provider
+        public let name: String?
+        public let avatarUrl: String?
+    }
+
     public enum Failure: Error, Equatable {
         case invalidResponse, unauthorized, expired, identityConflict, denied, missingUnionID
         case throttled, unavailable, status(Int)
@@ -30,12 +72,16 @@ public struct CloudAccountAPI: Sendable {
 
     private struct Channel: Encodable { let channel: String }
     private struct MobileCode: Encodable { let id: String; let code: String; let state: String }
-    private struct AppleCode: Encodable { let id: String; let authorizationCode: String; let identityToken: String }
+    private struct AppleCode: Encodable {
+        let id: String
+        let authorizationCode: String
+        let identityToken: String
+        let displayName: String?
+    }
     private struct BindingClaim: Encodable { let claimToken: String }
+    private struct PrimaryIdentityRequest: Encodable { let provider: Provider }
     private struct BindingResult: Decodable { let provider: Provider }
     private struct Session: Decodable { let accessToken: String }
-    private struct Identity: Decodable { let accountId: UUID }
-    private struct Identities: Decodable { let providers: [Provider] }
     private struct Fault: Decodable { let error: String }
 
     let origin: URL
@@ -112,9 +158,12 @@ public struct CloudAccountAPI: Sendable {
     public func completeApple(
         _ authorization: Authorization,
         authorizationCode: String,
-        identityToken: String
+        identityToken: String,
+        displayName: String? = nil
     ) async throws {
         guard !authorizationCode.isEmpty, !identityToken.isEmpty else { throw Failure.invalidResponse }
+        let trimmedName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedName = (trimmedName?.isEmpty == false) ? trimmedName : nil
         _ = try await request(
             "v1/account-auth/apple/ios/complete",
             method: "POST",
@@ -122,7 +171,8 @@ public struct CloudAccountAPI: Sendable {
             body: encode(AppleCode(
                 id: authorization.id.uuidString,
                 authorizationCode: authorizationCode,
-                identityToken: identityToken
+                identityToken: identityToken,
+                displayName: normalizedName
             )),
             expected: 204
         )
@@ -147,12 +197,32 @@ public struct CloudAccountAPI: Sendable {
         return true
     }
 
+    public func profile(bearer: String) async throws -> Profile {
+        try decode(Profile.self, await request("v1/me", bearer: bearer))
+    }
+
     public func accountID(bearer: String) async throws -> UUID {
-        try decode(Identity.self, await request("v1/me", bearer: bearer)).accountId
+        try await profile(bearer: bearer).accountId
+    }
+
+    public func identities(bearer: String) async throws -> IdentitiesResponse {
+        try decode(IdentitiesResponse.self, await request("v1/account-auth/identities", bearer: bearer))
     }
 
     public func providers(bearer: String) async throws -> [Provider] {
-        try decode(Identities.self, await request("v1/account-auth/identities", bearer: bearer)).providers
+        try await identities(bearer: bearer).providers
+    }
+
+    public func setPrimaryIdentity(_ provider: Provider, bearer: String) async throws -> PrimaryIdentityResult {
+        try decode(
+            PrimaryIdentityResult.self,
+            await request(
+                "v1/account-auth/primary-identity",
+                method: "PUT",
+                bearer: bearer,
+                body: encode(PrimaryIdentityRequest(provider: provider))
+            )
+        )
     }
 
     public func revoke(bearer: String) async throws {

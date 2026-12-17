@@ -128,11 +128,13 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         let account = view.cloud_account.read(cx);
         let signed_in = account.is_signed_in();
         let (title, subtitle) = account.sidebar_summary(locale);
-        let (avatar_bg, avatar_fg) = if signed_in {
-            (cx.theme().success.opacity(0.14), cx.theme().success)
-        } else {
-            (cx.theme().secondary, cx.theme().muted_foreground)
-        };
+        let avatar = super::cloud_account::avatar_badge_view(
+            account.avatar_image(),
+            account.display_name(),
+            signed_in,
+            32.,
+            cx,
+        );
         div()
             .pb_2()
             .mb_1()
@@ -154,21 +156,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
                             .gap_2p5()
                             .w_full()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .size(px(32.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(avatar_bg)
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        Icon::new(IconName::User)
-                                            .size(px(15.))
-                                            .text_color(avatar_fg),
-                                    ),
-                            )
+                            .child(avatar)
                             .child(
                                 div()
                                     .flex_1()

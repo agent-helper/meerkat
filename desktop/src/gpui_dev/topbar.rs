@@ -95,10 +95,11 @@ pub(super) fn picker_button(
 
 pub(super) fn control_button(
     id: &'static str,
-    label: &'static str,
+    label: impl Into<SharedString>,
     command: Option<WorkspaceCommand>,
     cx: &App,
 ) -> Button {
+    let label: SharedString = label.into();
     Button::new(id)
         .small()
         .custom(
@@ -107,8 +108,8 @@ pub(super) fn control_button(
                 .hover(super::surface_overlay(cx, 0.16))
                 .active(super::surface_overlay(cx, 0.24)),
         )
-        .accessibility_label(label)
-        .tooltip(label)
+        .accessibility_label(label.clone())
+        .tooltip(label.clone())
         .when_some(command, |button, command| {
             button.tooltip_with_action(label, &command, Some("MeerkatWorkspace"))
         })
@@ -117,7 +118,7 @@ pub(super) fn control_button(
 pub(super) fn control(
     id: &'static str,
     icon: IconName,
-    label: &'static str,
+    label: impl Into<SharedString>,
     command: Option<WorkspaceCommand>,
     cx: &App,
 ) -> Button {
