@@ -31,7 +31,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
            url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
            url.path.isEmpty || url.path == "/" {
             api = CloudAccountAPI(origin: url)
-            credentials = KeychainCredentialStore(service: "com.meerkat.ios.cloud.\(url.absoluteString)")
+            credentials = KeychainCredentialStore(service: "com.meerkat.ios.account.\(url.absoluteString)")
         } else {
             api = nil
             credentials = nil
@@ -40,7 +40,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         do {
             token = try credentials?.loadAccountToken()
         } catch {
-            message = "无法读取云账号登录状态。"
+            message = "无法读取账号登录状态。"
         }
     }
 
@@ -61,9 +61,9 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
                 self.token = nil
                 providers = nil
                 githubBinding = nil
-                message = "云账号会话已失效，请重新登录。"
+                message = "账号会话已失效，请重新登录。"
             } catch {
-                message = "无法清理已失效的云账号会话。"
+                message = "无法清理已失效的账号会话。"
             }
         } catch {
             providers = nil
@@ -190,7 +190,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             providers = nil
             githubBinding = nil
         } catch {
-            message = "退出云账号失败，请重试。"
+            message = "退出账号失败，请重试。"
         }
     }
 
@@ -205,7 +205,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             providers = nil
             githubBinding = nil
         } catch {
-            message = Self.failureMessage(error, fallback: "注销云账号失败，请重试。")
+            message = Self.failureMessage(error, fallback: "注销账号失败，请重试。")
         }
     }
 
@@ -238,7 +238,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         case CloudAccountAPI.Failure.missingUnionID: "微信未返回账号标识，请重试。"
         case CloudAccountAPI.Failure.throttled: "请求过于频繁，请稍后重试。"
         case CloudAccountAPI.Failure.unavailable: "此登录方式暂不可用，请稍后重试。"
-        case CloudAccountAPI.Failure.unauthorized: "云账号会话已失效，请重新登录。"
+        case CloudAccountAPI.Failure.unauthorized: "账号会话已失效，请重新登录。"
         default: fallback
         }
     }
@@ -282,10 +282,10 @@ struct CloudAccountSection: View {
 
     var body: some View {
         if account.available {
-            Section("Meerkat Cloud") {
+            Section("账号") {
                 Group {
                     if account.signedIn {
-                        Label("已登录云账号", systemImage: "person.crop.circle")
+                        Label("已登录账号", systemImage: "person.crop.circle")
                         if account.awaitingGitHubBinding {
                             Text("在浏览器授权 GitHub 后，返回这里完成绑定。").foregroundStyle(.secondary)
                             Button("完成绑定") { Task { await account.finishGitHubBinding() } }
@@ -309,8 +309,8 @@ struct CloudAccountSection: View {
                         } else if !account.busy {
                             Button("刷新登录方式") { Task { await account.refreshProviders() } }
                         }
-                        Button("退出云账号") { Task { await account.signOut() } }
-                        Button("注销云账号", role: .destructive) { confirmingDeletion = true }
+                        Button("退出账号") { Task { await account.signOut() } }
+                        Button("注销账号", role: .destructive) { confirmingDeletion = true }
                     } else {
                         Button("通过 Apple 登录") { Task { await account.signIn(.apple) } }
                         Button("使用 GitHub 登录") { Task { await account.signIn(.github) } }
@@ -329,13 +329,13 @@ struct CloudAccountSection: View {
                 }
             }
             .task { await account.refreshProviders() }
-            .alert("注销云账号？", isPresented: $confirmingDeletion) {
+            .alert("注销账号？", isPresented: $confirmingDeletion) {
                 Button("取消", role: .cancel) {}
                 Button("永久注销", role: .destructive) {
                     Task { await account.deleteAccount() }
                 }
             } message: {
-                Text("将永久删除你的 Meerkat Cloud 账号、所有云会话及云端 Host 认领，并撤销 Apple 登录授权。此操作不可恢复，但不影响本机及已配对的自托管 Host 连接。")
+                Text("将永久删除你的 Meerkat 账号、所有会话及 Host 认领记录，并撤销 Apple 登录授权。此操作不可恢复，但不影响本机及已配对的自托管 Host 连接。")
             }
         }
     }

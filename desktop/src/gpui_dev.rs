@@ -1440,9 +1440,7 @@ impl Conversation {
         {
             self.state.apply(DesktopAction::CloseUsage);
         }
-        if self.state.settings_open
-            && self.state.settings_page() == crate::state::SettingsPage::Account
-        {
+        if self.state.settings_open && crate::cloud_account::configured_origin().is_some() {
             self.cloud_account
                 .update(cx, |account, cx| account.ensure_loaded(cx));
         }
@@ -4994,19 +4992,19 @@ impl Conversation {
                                             });
                                             label
                                         })
-                                        .unwrap_or("Meerkat Cloud…");
+                                        .unwrap_or(locale.text("Account…", "账号…"));
                                     menu.item(
                                         PopupMenuItem::new(label).icon(IconName::User).on_click(
                                             move |_, window, cx| {
-                                                if let Some(view) = account_view.upgrade() {
-                                                    let account =
-                                                        view.read(cx).cloud_account.clone();
-                                                    window.defer(cx, move |window, cx| {
-                                                        cloud_account::open(
-                                                            account, locale, window, cx,
-                                                        );
-                                                    });
-                                                }
+                                                let _ = account_view.update(cx, |view, cx| {
+                                                    view.dispatch(
+                                                        DesktopAction::OpenSettingsPage(
+                                                            crate::state::SettingsPage::Account,
+                                                        ),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
                                             },
                                         ),
                                     )
@@ -5208,6 +5206,52 @@ impl Conversation {
                         .gap_1()
                         .pr_1()
                         .when(right_sidebar_open, |controls| controls.pr_2())
+                        .when(
+                            crate::cloud_account::configured_origin().is_some(),
+                            |controls| {
+                                let account = self.cloud_account.read(cx);
+                                let account_label = account.titlebar_tooltip(locale);
+                                let signed_in = account.is_signed_in();
+                                controls.child(
+                                    topbar::control_surface("account-surface")
+                                        .relative()
+                                        .child(
+                                            topbar::control(
+                                                "account-toggle",
+                                                IconName::User,
+                                                account_label,
+                                                None,
+                                                cx,
+                                            )
+                                            .on_click(
+                                                cx.listener(|view, _, window, cx| {
+                                                    cx.stop_propagation();
+                                                    view.dispatch(
+                                                        DesktopAction::OpenSettingsPage(
+                                                            crate::state::SettingsPage::Account,
+                                                        ),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                            ),
+                                        )
+                                        .when(signed_in, |surface| {
+                                            surface.child(
+                                                div()
+                                                    .absolute()
+                                                    .bottom(px(3.))
+                                                    .right(px(3.))
+                                                    .size(px(7.))
+                                                    .rounded_full()
+                                                    .border_1()
+                                                    .border_color(cx.theme().background)
+                                                    .bg(cx.theme().success),
+                                            )
+                                        }),
+                                )
+                            },
+                        )
                         .child(
                             topbar::control_surface("recent-sessions-surface").child(
                                 topbar::control_button(

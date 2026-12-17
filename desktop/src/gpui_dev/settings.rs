@@ -124,6 +124,77 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
             SettingsPage::Shortcuts,
         ),
     ];
+    let account_entry = crate::cloud_account::configured_origin().map(|_| {
+        let account = view.cloud_account.read(cx);
+        let signed_in = account.is_signed_in();
+        let (title, subtitle) = account.sidebar_summary(locale);
+        let (avatar_bg, avatar_fg) = if signed_in {
+            (cx.theme().success.opacity(0.14), cx.theme().success)
+        } else {
+            (cx.theme().secondary, cx.theme().muted_foreground)
+        };
+        div()
+            .pb_2()
+            .mb_1()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                Button::new("account")
+                    .ghost()
+                    .w_full()
+                    .h(px(52.))
+                    .px_2()
+                    .justify_start()
+                    .selected(page == SettingsPage::Account)
+                    .accessibility_label(title.clone())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2p5()
+                            .w_full()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .size(px(32.))
+                                    .flex_none()
+                                    .rounded_full()
+                                    .bg(avatar_bg)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        Icon::new(IconName::User)
+                                            .size(px(15.))
+                                            .text_color(avatar_fg),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(div().truncate().text_sm().font_medium().child(title))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(subtitle),
+                                    ),
+                            ),
+                    )
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.dispatch(
+                            DesktopAction::OpenSettingsPage(SettingsPage::Account),
+                            window,
+                            cx,
+                        );
+                    })),
+            )
+    });
     let mut nav = div()
         .id("settings-navigation")
         .w(px(super::history::SIDEBAR_WIDTH))
@@ -131,6 +202,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         .min_h_0()
         .overflow_y_scrollbar()
         .px_3()
+        .pt_2()
         .pb_3()
         .flex()
         .flex_col()
@@ -138,6 +210,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         .bg(super::sidebar_fill(cx))
         .border_r_1()
         .border_color(cx.theme().border)
+        .when_some(account_entry, |nav, entry| nav.child(entry))
         .child(heading(locale.text("App", "应用")))
         .children(
             app_pages
@@ -145,13 +218,6 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
                 .cloned()
                 .map(|(id, label, page)| nav_row(id.into(), label.into(), page)),
         )
-        .when(crate::cloud_account::configured_origin().is_some(), |nav| {
-            nav.child(nav_row(
-                "account".into(),
-                "Meerkat Cloud".into(),
-                SettingsPage::Account,
-            ))
-        })
         .child(heading(locale.text("Host", "主机")));
     let mut remote_heading = false;
     for host in crate::host_settings_model::hosts(&view.state) {
@@ -315,7 +381,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         SettingsPage::Buddy => "Hey Buddy".into(),
         SettingsPage::Shortcuts => locale.text("Shortcuts", "快捷键").into(),
-        SettingsPage::Account => "Meerkat Cloud".into(),
+        SettingsPage::Account => locale.text("Account", "账号").into(),
         SettingsPage::Workspaces => locale.text("Workspaces", "工作区").into(),
         SettingsPage::Workspace(id) => view
             .state

@@ -1,8 +1,9 @@
-//! Account dialog. The view dispatches actions to the account model.
+//! Account state and settings detail view.
 
+use super::settings::{card, row, section, section_with_heading};
 use super::*;
 use crate::cloud_account::{BrowserFlow, Cloud, Error, LocalHost, Login, Provider, Session};
-use gpui_kit::component::WindowExt;
+use gpui_kit::{assets::IconName, base::StyledExt};
 use url::Url;
 
 #[derive(Clone)]
@@ -70,6 +71,18 @@ impl Account {
 
     pub(super) fn menu_label(&self, locale: Locale) -> &'static str {
         menu_label_for_status(&self.status, locale)
+    }
+
+    pub(super) fn titlebar_tooltip(&self, locale: Locale) -> &'static str {
+        titlebar_tooltip_for_status(&self.status, locale)
+    }
+
+    pub(super) fn is_signed_in(&self) -> bool {
+        matches!(self.status, Status::SignedIn(_) | Status::Binding(_, _))
+    }
+
+    pub(super) fn sidebar_summary(&self, locale: Locale) -> (SharedString, SharedString) {
+        sidebar_summary_for_status(&self.status, self.busy, locale)
     }
 
     fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
@@ -210,8 +223,8 @@ fn perform(
 
 fn problem(error: Error, locale: Locale) -> String {
     match error {
-        Error::Connection => locale.text("Could not reach Meerkat Cloud.", "无法连接 Meerkat Cloud。"),
-        Error::InvalidReply => locale.text("Meerkat Cloud returned an invalid response.", "Meerkat Cloud 返回了无效响应。"),
+        Error::Connection => locale.text("Could not reach the account service.", "无法连接账号服务。"),
+        Error::InvalidReply => locale.text("The account service returned an invalid response.", "账号服务返回了无效响应。"),
         Error::Unauthorized => locale.text("Your session expired. Refresh the account to sign in again.", "会话已失效。请刷新账号后重新登录。"),
         Error::ChallengeExpired => locale.text("The request expired. Try again.", "请求已过期，请重试。"),
         Error::Conflict => locale.text("This Host already belongs to another account.", "此 Host 已归属其他账号。"),
@@ -226,9 +239,9 @@ fn problem(error: Error, locale: Locale) -> String {
         Error::HostSigning => locale.text("This Host refused to sign the claim.", "这台 Host 拒绝签署认领请求。"),
         Error::Browser => locale.text("Could not open the system browser.", "无法打开系统浏览器。"),
         Error::Status(code) => return if locale == Locale::Chinese {
-            format!("Meerkat Cloud 请求失败（HTTP {code}）。")
+            format!("账号服务请求失败（HTTP {code}）。")
         } else {
-            format!("Meerkat Cloud request failed (HTTP {code}).")
+            format!("Account service request failed (HTTP {code}).")
         },
     }
     .into()
@@ -236,44 +249,89 @@ fn problem(error: Error, locale: Locale) -> String {
 
 fn menu_label_for_status(status: &Status, locale: Locale) -> &'static str {
     match status {
-        Status::Unknown => "Meerkat Cloud…",
-        Status::SignedOut => locale.text("Sign in to Meerkat Cloud…", "登录 Meerkat Cloud…"),
-        Status::Browser(_) => {
-            locale.text("Signing in to Meerkat Cloud…", "正在登录 Meerkat Cloud…")
-        }
+        Status::Unknown => locale.text("Account…", "账号…"),
+        Status::SignedOut => locale.text("Sign in…", "登录账号…"),
+        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…"),
         Status::SignedIn(_) | Status::Binding(_, _) => {
-            locale.text("Meerkat Cloud (Signed in)…", "Meerkat Cloud（已登录）…")
+            locale.text("Account (Signed in)…", "账号（已登录）…")
         }
     }
 }
 
-pub(super) fn open(account: Entity<Account>, locale: Locale, window: &mut Window, cx: &mut App) {
-    account.update(cx, |account, cx| account.ensure_loaded(cx));
-    let content = cx.new(|cx: &mut Context<AccountView>| {
-        cx.observe(&account, |_, _, cx| cx.notify()).detach();
-        cx.observe_window_activation(window, |view: &mut AccountView, window, cx| {
-            if window.is_window_active() {
-                view.account
-                    .update(cx, |account, cx| account.check_browser_if_pending(cx));
-            }
-        })
-        .detach();
-        AccountView { account, locale }
-    });
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("Meerkat Cloud").child(content.clone())
-    });
-}
-
-struct AccountView {
-    account: Entity<Account>,
-    locale: Locale,
-}
-
-impl Render for AccountView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        render_content(&self.account, self.locale, cx)
+fn titlebar_tooltip_for_status(status: &Status, locale: Locale) -> &'static str {
+    match status {
+        Status::Unknown => locale.text("Account", "账号"),
+        Status::SignedOut => locale.text("Sign in to account", "登录账号"),
+        Status::Browser(_) => locale.text("Signing in…", "正在登录账号…"),
+        Status::SignedIn(_) | Status::Binding(_, _) => {
+            locale.text("Account (Signed in)", "账号（已登录）")
+        }
     }
+}
+
+fn sidebar_summary_for_status(
+    status: &Status,
+    busy: bool,
+    locale: Locale,
+) -> (SharedString, SharedString) {
+    match status {
+        Status::Unknown => (
+            locale.text("Account", "账号").into(),
+            if busy {
+                locale.text("Checking status…", "正在检查状态…").into()
+            } else {
+                locale.text("Manage account", "管理账号").into()
+            },
+        ),
+        Status::SignedOut => (
+            locale.text("Sign in", "登录账号").into(),
+            locale
+                .text(
+                    "Claim Hosts and sync sign-in methods",
+                    "认领 Host 与管理登录方式",
+                )
+                .into(),
+        ),
+        Status::Browser(_) => (
+            locale.text("Signing in…", "正在登录…").into(),
+            locale
+                .text("Waiting for browser authorization", "等待浏览器授权")
+                .into(),
+        ),
+        Status::SignedIn(session) | Status::Binding(session, _) => {
+            let subtitle = match session.hosts.len() {
+                0 => locale.text("Signed in", "已登录").into(),
+                1 => locale
+                    .text("Signed in · 1 Host", "已登录 · 1 台 Host")
+                    .into(),
+                count => if locale == Locale::Chinese {
+                    format!("已登录 · {count} 台 Host")
+                } else {
+                    format!("Signed in · {count} Hosts")
+                }
+                .into(),
+            };
+            (locale.text("Account", "账号").into(), subtitle)
+        }
+    }
+}
+
+fn avatar_badge(signed_in: bool, size_px: f32, cx: &App) -> Div {
+    let icon_size = size_px * 0.48;
+    let (bg, fg) = if signed_in {
+        (cx.theme().success.opacity(0.14), cx.theme().success)
+    } else {
+        (cx.theme().secondary, cx.theme().muted_foreground)
+    };
+    div()
+        .size(px(size_px))
+        .flex_none()
+        .rounded_full()
+        .bg(bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(Icon::new(IconName::User).size(px(icon_size)).text_color(fg))
 }
 
 pub(super) fn render_content(
@@ -285,7 +343,10 @@ pub(super) fn render_content(
     let muted = cx.theme().muted_foreground;
     let button = |id, label, action, primary| {
         let account = account_entity.clone();
-        let button = Button::new(id).label(label).disabled(account.read(cx).busy);
+        let button = Button::new(id)
+            .small()
+            .label(label)
+            .disabled(account.read(cx).busy);
         let button = if primary {
             button.primary()
         } else {
@@ -296,100 +357,504 @@ pub(super) fn render_content(
         })
     };
     let Some(origin) = &account.origin else {
-        return div().text_sm().child(locale.text(
-            "This build has no Meerkat Cloud address configured.",
-            "此构建尚未配置 Meerkat Cloud 地址。",
-        ));
-    };
-    let mut body = div().flex().flex_col().gap_3().text_sm().child(
-        div()
+        return card(cx)
+            .p_4()
+            .text_sm()
             .text_color(muted)
-            .child(origin.origin().ascii_serialization()),
-    );
-    let actions = div().flex().flex_wrap().gap_2();
-    body = match &account.status {
-        Status::Unknown => body.child(actions.child(button(
-            "cloud-refresh",
-            locale.text("Refresh account", "刷新账号"),
-            Action::Refresh,
-            true,
-        ))),
-        Status::SignedOut => body.child(
-            actions
-                .child(button(
-                    "cloud-login",
-                    locale.text("Sign in to Meerkat", "登录 Meerkat"),
-                    Action::SignIn,
-                    true,
-                ))
-                .child(button(
-                    "cloud-refresh",
-                    locale.text("Refresh", "刷新"),
-                    Action::Refresh,
-                    false,
-                )),
+            .child(locale.text(
+                "This build has no account service address configured.",
+                "此构建尚未配置账号服务地址。",
+            ));
+    };
+
+    let mut page = div().flex().flex_col().gap_6().min_w_0();
+
+    let overview = match &account.status {
+        Status::Unknown => card(cx).p_4().gap_4().child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(avatar_badge(false, 44., cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(div().text_sm().font_semibold().child(if account.busy {
+                            locale.text("Checking account status…", "正在检查账号状态…")
+                        } else {
+                            locale.text("Account status unavailable", "尚未加载账号状态")
+                        }))
+                        .child(div().text_xs().text_color(muted).child(locale.text(
+                            "Refresh to load your current sign-in status.",
+                            "刷新以获取当前登录状态。",
+                        ))),
+                )
+                .when(!account.busy, |header| {
+                    header.child(button(
+                        "cloud-refresh",
+                        locale.text("Refresh", "刷新"),
+                        Action::Refresh,
+                        true,
+                    ))
+                }),
         ),
-        Status::Browser(login) | Status::Binding(_, login) => {
-            let flow = login.flow();
-            let (instructions, finish) = match flow {
-                    BrowserFlow::SignIn => (
-                        locale.text("Choose a sign-in method in your browser. Meerkat will sign in automatically.", "请在浏览器选择登录方式，授权后 Meerkat 将自动登录。"),
-                        locale.text("Check now", "立即检查"),
+        Status::SignedOut => card(cx)
+            .p_4()
+            .gap_4()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(avatar_badge(false, 44., cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .child(locale.text("Sign in to Meerkat", "登录 Meerkat 账号")),
+                            )
+                            .child(div().text_xs().text_color(muted).child(locale.text(
+                                "Claim this computer’s Host and manage your linked sign-in methods.",
+                                "登录后可认领本机 Host，并管理已绑定的登录方式。",
+                            ))),
                     ),
-                    BrowserFlow::Bind(Provider::Github) => (
-                        locale.text("Authorize GitHub in your browser, then return here to finish linking.", "请在浏览器中授权 GitHub，然后返回这里完成绑定。"),
-                        locale.text("Finish linking", "完成绑定"),
-                    ),
-                    BrowserFlow::Bind(Provider::Wechat) => (
-                        locale.text("Scan the code in your browser with WeChat, then return here to finish linking.", "请用微信扫描浏览器中的二维码，然后返回这里完成绑定。"),
-                        locale.text("Finish linking", "完成绑定"),
-                    ),
-                };
-            body.child(div().child(instructions)).child(
-                actions
-                    .child(button("cloud-check", finish, Action::CheckBrowser, true))
-                    .when(matches!(flow, BrowserFlow::SignIn), |actions| {
-                        actions.child(button(
-                            "cloud-reopen",
-                            locale.text("Open browser", "打开浏览器"),
-                            Action::ReopenBrowser,
-                            false,
-                        ))
-                    })
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
                     .child(button(
-                        "cloud-cancel",
-                        locale.text("Cancel", "取消"),
-                        Action::CancelBrowser,
+                        "cloud-login",
+                        locale.text("Sign in", "登录账号"),
+                        Action::SignIn,
+                        true,
+                    ))
+                    .child(button(
+                        "cloud-refresh",
+                        locale.text("Refresh", "刷新"),
+                        Action::Refresh,
                         false,
                     )),
-            )
+            ),
+        Status::Browser(login) | Status::Binding(_, login) => {
+            let flow = login.flow();
+            let (title, instructions, finish) = match flow {
+                BrowserFlow::SignIn => (
+                    locale.text("Continue in browser", "请在浏览器中继续登录"),
+                    locale.text(
+                        "Choose a sign-in method in your browser. Meerkat will sign in automatically.",
+                        "请在浏览器选择登录方式，授权后 Meerkat 将自动完成登录。",
+                    ),
+                    locale.text("Check now", "立即检查"),
+                ),
+                BrowserFlow::Bind(Provider::Github) => (
+                    locale.text("Link GitHub", "绑定 GitHub"),
+                    locale.text(
+                        "Authorize GitHub in your browser, then return here to finish linking.",
+                        "请在浏览器中授权 GitHub，然后返回这里完成绑定。",
+                    ),
+                    locale.text("Finish linking", "完成绑定"),
+                ),
+                BrowserFlow::Bind(Provider::Wechat) => (
+                    locale.text("Link WeChat", "绑定微信"),
+                    locale.text(
+                        "Scan the code in your browser with WeChat, then return here to finish linking.",
+                        "请用微信扫描浏览器中的二维码，然后返回这里完成绑定。",
+                    ),
+                    locale.text("Finish linking", "完成绑定"),
+                ),
+            };
+            card(cx)
+                .p_4()
+                .gap_4()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .child(avatar_badge(matches!(flow, BrowserFlow::Bind(_)), 44., cx))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(div().text_sm().font_semibold().child(title))
+                                .child(div().text_xs().text_color(muted).child(instructions)),
+                        ),
+                )
+                .when(account.pending, |card| {
+                    card.child(
+                        div()
+                            .rounded(px(6.))
+                            .bg(cx.theme().secondary)
+                            .px_3()
+                            .py_2()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(locale.text(
+                                "Browser authorization is still pending.",
+                                "浏览器授权尚未完成。",
+                            )),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(button("cloud-check", finish, Action::CheckBrowser, true))
+                        .when(matches!(flow, BrowserFlow::SignIn), |actions| {
+                            actions.child(
+                                button(
+                                    "cloud-reopen",
+                                    locale.text("Open browser", "打开浏览器"),
+                                    Action::ReopenBrowser,
+                                    false,
+                                )
+                                .icon(IconName::SquareArrowOutUpRight),
+                            )
+                        })
+                        .child(button(
+                            "cloud-cancel",
+                            locale.text("Cancel", "取消"),
+                            Action::CancelBrowser,
+                            false,
+                        )),
+                )
         }
         Status::SignedIn(session) => {
+            let account_id = session.account.to_string();
+            let copy_id = account_id.clone();
+            card(cx).p_4().gap_3().child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(avatar_badge(true, 44., cx))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div().text_sm().font_semibold().child(
+                                                    locale.text("Signed in", "已登录"),
+                                                ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_1()
+                                                    .rounded_full()
+                                                    .bg(cx.theme().success.opacity(0.12))
+                                                    .px_2()
+                                                    .py(px(1.))
+                                                    .text_xs()
+                                                    .text_color(cx.theme().success)
+                                                    .child(
+                                                        div()
+                                                            .size(px(6.))
+                                                            .rounded_full()
+                                                            .bg(cx.theme().success),
+                                                    )
+                                                    .child(locale.text("Active", "有效")),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_xs()
+                                                    .font_family(monospace_font())
+                                                    .text_color(muted)
+                                                    .child(account_id),
+                                            )
+                                            .child(
+                                                Button::new("copy-account-id")
+                                                    .ghost()
+                                                    .xsmall()
+                                                    .icon(IconName::Copy)
+                                                    .tooltip(locale.text(
+                                                        "Copy account ID",
+                                                        "复制账号 ID",
+                                                    ))
+                                                    .accessibility_label(locale.text(
+                                                        "Copy account ID",
+                                                        "复制账号 ID",
+                                                    ))
+                                                    .on_click(move |_, _, cx| {
+                                                        cx.write_to_clipboard(
+                                                            ClipboardItem::new_string(
+                                                                copy_id.clone(),
+                                                            ),
+                                                        )
+                                                    }),
+                                            ),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(button(
+                                "cloud-refresh",
+                                locale.text("Refresh", "刷新"),
+                                Action::Refresh,
+                                false,
+                            ))
+                            .child(button(
+                                "cloud-logout",
+                                locale.text("Sign out", "退出登录"),
+                                Action::SignOut,
+                                false,
+                            )),
+                    ),
+            )
+        }
+    };
+
+    page = page.child(overview);
+
+    if let Some(error) = account.problem {
+        page = page.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(cx.theme().danger.opacity(0.35))
+                .bg(cx.theme().danger.opacity(0.08))
+                .px_3()
+                .py_2p5()
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(Icon::new(IconName::Info).size(px(14.)).flex_none())
+                .child(div().flex_1().min_w_0().child(problem(error, locale))),
+        );
+    }
+
+    if let Status::SignedIn(session) = &account.status {
+        let provider_rows = match &session.providers {
+            Some(providers) => {
+                let provider_row = |provider: Provider,
+                                    id: &'static str,
+                                    name: &'static str,
+                                    bind_label: &'static str| {
+                    let linked = providers.contains(&provider);
+                    row()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(div().text_sm().child(name))
+                                .child(div().text_xs().text_color(muted).child(if linked {
+                                    locale.text(
+                                        "Can be used to sign in to this account",
+                                        "可用于登录此账号",
+                                    )
+                                } else {
+                                    locale.text("Not linked", "尚未绑定")
+                                })),
+                        )
+                        .child(if linked {
+                            div()
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .rounded_full()
+                                .bg(cx.theme().success.opacity(0.12))
+                                .px_2p5()
+                                .py(px(3.))
+                                .text_xs()
+                                .text_color(cx.theme().success)
+                                .child(Icon::new(IconName::Check).size(px(12.)))
+                                .child(locale.text("Linked", "已绑定"))
+                                .into_any_element()
+                        } else {
+                            button(id, bind_label, Action::Bind(provider), false).into_any_element()
+                        })
+                };
+                vec![
+                    provider_row(
+                        Provider::Github,
+                        "cloud-bind-github",
+                        "GitHub",
+                        locale.text("Link GitHub", "绑定 GitHub"),
+                    ),
+                    provider_row(
+                        Provider::Wechat,
+                        "cloud-bind-wechat",
+                        locale.text("WeChat", "微信"),
+                        locale.text("Link WeChat", "绑定微信"),
+                    ),
+                ]
+            }
+            None => {
+                vec![
+                    row()
+                        .child(div().flex_1().min_w_0().text_sm().text_color(muted).child(
+                            locale.text(
+                                "Could not load linked sign-in methods.",
+                                "无法加载已绑定的登录方式。",
+                            ),
+                        ))
+                        .child(button(
+                            "cloud-retry-providers",
+                            locale.text("Retry", "重试"),
+                            Action::Refresh,
+                            false,
+                        )),
+                ]
+            }
+        };
+
+        page = page.child(section(
+            locale.text("Sign-in methods", "登录方式"),
+            provider_rows,
+            cx,
+        ));
+
+        let host_count = session.hosts.len();
+        let hosts_heading_text = if host_count == 0 {
+            locale.text("Owned Hosts", "已认领的 Host").to_owned()
+        } else if locale == Locale::Chinese {
+            format!("已认领的 Host · {host_count}")
+        } else {
+            format!("Owned Hosts · {host_count}")
+        };
+        let hosts_heading = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .px_1()
+            .child(div().text_sm().font_semibold().child(hosts_heading_text))
+            .when(account.local_host.is_some(), |heading| {
+                heading.child(button(
+                    "cloud-claim",
+                    locale.text("Claim this Host", "认领本机 Host"),
+                    Action::Claim,
+                    false,
+                ))
+            });
+
+        let hosts_rows = if session.hosts.is_empty() {
+            vec![
+                row().child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .text_sm()
+                                .child(locale.text("No Hosts claimed yet", "还没有认领 Host")),
+                        )
+                        .child(div().text_xs().text_color(muted).child(locale.text(
+                            "Claim this computer’s Host to associate it with your account.",
+                            "认领本机 Host 后即可将当前电脑关联到你的账号。",
+                        ))),
+                ),
+            ]
+        } else {
             let owner = account_entity.downgrade();
-            let count = session.hosts.len();
-            let hosts = uniform_list("cloud-hosts", count, move |range, _, cx| {
+            let list = uniform_list("cloud-hosts", host_count, move |range, _, cx| {
                 let Some(owner) = owner.upgrade() else {
                     return Vec::new();
                 };
                 let Status::SignedIn(session) = &owner.read(cx).status else {
                     return Vec::new();
                 };
+                let border = cx.theme().border;
+                let muted = cx.theme().muted_foreground;
                 range
-                    .filter_map(|index| session.hosts.get(index))
-                    .map(|host| {
+                    .filter_map(|index| session.hosts.get(index).map(|host| (index, host)))
+                    .map(|(index, host)| {
                         let label = format!("{}…{}", &host[..16], &host[48..]);
                         let host = host.clone();
                         div()
-                            .h_7()
+                            .h(px(44.))
+                            .px_4()
                             .flex()
                             .items_center()
                             .justify_between()
-                            .text_xs()
-                            .child(label)
+                            .gap_3()
+                            .when(index > 0, |row| row.border_t_1().border_color(border))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2p5()
+                                    .child(
+                                        Icon::new(IconName::Server)
+                                            .size(px(14.))
+                                            .text_color(muted)
+                                            .flex_none(),
+                                    )
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_xs()
+                                            .font_family(monospace_font())
+                                            .child(label),
+                                    ),
+                            )
                             .child(
                                 Button::new(SharedString::from(format!("copy-{host}")))
                                     .ghost()
                                     .xsmall()
+                                    .icon(IconName::Copy)
                                     .label(locale.text("Copy", "复制"))
                                     .on_click(move |_, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
@@ -400,145 +865,89 @@ pub(super) fn render_content(
                     })
                     .collect()
             })
-            .h(px((count.min(6) * 28) as f32));
-            body.child(
-                div().child(locale.text("Account ID", "账号 ID")).child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(session.account.to_string()),
-                ),
-            )
-            .child(match &session.providers {
-                Some(providers) => {
-                    let linked = match (
-                        providers.contains(&Provider::Github),
-                        providers.contains(&Provider::Wechat),
-                    ) {
-                        (true, true) => locale.text("GitHub and WeChat", "GitHub 和微信"),
-                        (true, false) => "GitHub",
-                        (false, true) => locale.text("WeChat", "微信"),
-                        (false, false) => locale.text("None", "无"),
-                    };
-                    div()
-                        .child(locale.text("Linked sign-in methods", "已绑定的登录方式"))
-                        .child(div().text_color(muted).child(linked))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap_2()
-                                .mt_2()
-                                .when(!providers.contains(&Provider::Github), |actions| {
-                                    actions.child(button(
-                                        "cloud-bind-github",
-                                        locale.text("Link GitHub", "绑定 GitHub"),
-                                        Action::Bind(Provider::Github),
-                                        false,
-                                    ))
-                                })
-                                .when(!providers.contains(&Provider::Wechat), |actions| {
-                                    actions.child(button(
-                                        "cloud-bind-wechat",
-                                        locale.text("Link WeChat", "绑定微信"),
-                                        Action::Bind(Provider::Wechat),
-                                        false,
-                                    ))
-                                }),
-                        )
-                }
-                None => div().text_color(muted).child(locale.text(
-                    "Could not load linked sign-in methods. Refresh to retry.",
-                    "无法加载已绑定的登录方式，请刷新后重试。",
-                )),
+            .h(px((host_count.min(6) * 44) as f32));
+            vec![div().child(list)]
+        };
+
+        page = page.child(section_with_heading(hosts_heading, hosts_rows, cx));
+    }
+
+    page.child(
+        div()
+            .px_1()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .text_xs()
+            .text_color(muted)
+            .child(if locale == Locale::Chinese {
+                format!("账号服务：{}", origin.origin().ascii_serialization())
+            } else {
+                format!("Account service: {}", origin.origin().ascii_serialization())
             })
-            .child(div().child(locale.text("Owned Hosts", "已认领的 Host")))
-            .when(session.hosts.is_empty(), |body| {
-                body.child(
-                    div()
-                        .text_color(muted)
-                        .child(locale.text("No Hosts claimed yet.", "还没有认领 Host。")),
-                )
-            })
-            .child(hosts)
-            .child(
-                actions
-                    .when(account.local_host.is_some(), |actions| {
-                        actions.child(button(
-                            "cloud-claim",
-                            locale.text("Claim this Host", "认领本机 Host"),
-                            Action::Claim,
-                            true,
-                        ))
-                    })
-                    .child(button(
-                        "cloud-refresh",
-                        locale.text("Refresh", "刷新"),
-                        Action::Refresh,
-                        false,
-                    ))
-                    .child(button(
-                        "cloud-logout",
-                        locale.text("Sign out", "退出登录"),
-                        Action::SignOut,
-                        false,
-                    )),
-            )
-        }
-    };
-    body.when(account.busy, |body| {
-        body.child(
-            div()
-                .text_color(muted)
-                .child(locale.text("Working", "正在处理")),
-        )
-    })
-    .when(account.pending, |body| {
-        body.child(div().text_color(muted).child(locale.text(
-            "Browser authorization is still pending.",
-            "浏览器授权尚未完成。",
-        )))
-    })
-    .when_some(account.problem, |body, error| {
-        body.child(
-            div()
-                .text_color(cx.theme().danger)
-                .child(problem(error, locale)),
-        )
-    })
+            .when(account.busy, |footer| {
+                footer.child(locale.text("Working…", "正在处理…"))
+            }),
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Status, menu_label_for_status};
+    use super::{
+        Status, menu_label_for_status, sidebar_summary_for_status, titlebar_tooltip_for_status,
+    };
     use meerkat_presentation::language::Locale;
 
     #[test]
     fn menu_label_reflects_known_account_status() {
         assert_eq!(
             menu_label_for_status(&Status::Unknown, Locale::English),
-            "Meerkat Cloud…"
+            "Account…"
         );
         assert_eq!(
             menu_label_for_status(&Status::Unknown, Locale::Chinese),
-            "Meerkat Cloud…"
+            "账号…"
         );
         assert_eq!(
             menu_label_for_status(&Status::SignedOut, Locale::English),
-            "Sign in to Meerkat Cloud…"
+            "Sign in…"
         );
         assert_eq!(
             menu_label_for_status(&Status::SignedOut, Locale::Chinese),
-            "登录 Meerkat Cloud…"
+            "登录账号…"
         );
         let session = crate::cloud_account::Session::test_signed_in();
         assert_eq!(
             menu_label_for_status(&Status::SignedIn(session.clone()), Locale::English),
-            "Meerkat Cloud (Signed in)…"
+            "Account (Signed in)…"
         );
         assert_eq!(
             menu_label_for_status(&Status::SignedIn(session), Locale::Chinese),
-            "Meerkat Cloud（已登录）…"
+            "账号（已登录）…"
+        );
+    }
+
+    #[test]
+    fn sidebar_summary_and_titlebar_tooltip_reflect_status() {
+        assert_eq!(
+            titlebar_tooltip_for_status(&Status::SignedOut, Locale::Chinese),
+            "登录账号"
+        );
+        let mut session = crate::cloud_account::Session::test_signed_in();
+        assert_eq!(
+            titlebar_tooltip_for_status(&Status::SignedIn(session.clone()), Locale::Chinese),
+            "账号（已登录）"
+        );
+        assert_eq!(
+            sidebar_summary_for_status(&Status::SignedIn(session.clone()), false, Locale::Chinese),
+            ("账号".into(), "已登录".into())
+        );
+        session.hosts.push("a".repeat(64));
+        session.hosts.push("b".repeat(64));
+        assert_eq!(
+            sidebar_summary_for_status(&Status::SignedIn(session), false, Locale::Chinese),
+            ("账号".into(), "已登录 · 2 台 Host".into())
         );
     }
 }

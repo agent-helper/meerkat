@@ -11,7 +11,7 @@ use url::Url;
 use uuid::Uuid;
 
 #[cfg(any(target_os = "macos", windows))]
-const CREDENTIAL_SERVICE: &str = "app.meerkat.desktop.cloud";
+const CREDENTIAL_SERVICE: &str = "app.meerkat.desktop.account";
 const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
