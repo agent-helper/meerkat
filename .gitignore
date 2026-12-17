@@ -25,3 +25,6 @@ node_modules/
 # Personal editor and agent hooks
 /.claude/settings.json
 /.codex/hooks.json
+
+# Local environment overrides (never commit)
+.env.local

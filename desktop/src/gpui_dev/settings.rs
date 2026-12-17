@@ -50,6 +50,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             SettingsPage::Buddy => IconName::Radio,
             SettingsPage::Shortcuts => IconName::Keyboard,
+            SettingsPage::Account => IconName::User,
             SettingsPage::Workspaces | SettingsPage::Workspace(_) => IconName::Folder,
             SettingsPage::Host(HostKey::Local) => IconName::Laptop,
             SettingsPage::Host(HostKey::Remote(_)) => IconName::Server,
@@ -144,6 +145,13 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
                 .cloned()
                 .map(|(id, label, page)| nav_row(id.into(), label.into(), page)),
         )
+        .when(crate::cloud_account::configured_origin().is_some(), |nav| {
+            nav.child(nav_row(
+                "account".into(),
+                "Meerkat Cloud".into(),
+                SettingsPage::Account,
+            ))
+        })
         .child(heading(locale.text("Host", "主机")));
     let mut remote_heading = false;
     for host in crate::host_settings_model::hosts(&view.state) {
@@ -307,6 +315,7 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         SettingsPage::Buddy => "Hey Buddy".into(),
         SettingsPage::Shortcuts => locale.text("Shortcuts", "快捷键").into(),
+        SettingsPage::Account => "Meerkat Cloud".into(),
         SettingsPage::Workspaces => locale.text("Workspaces", "工作区").into(),
         SettingsPage::Workspace(id) => view
             .state
@@ -343,6 +352,11 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         SettingsPage::Buddy => panel.child(buddy_settings(view, cx)),
         SettingsPage::Shortcuts => super::settings_shortcuts::render(panel, locale, cx),
+        SettingsPage::Account => panel.child(super::cloud_account::render_content(
+            &view.cloud_account,
+            locale,
+            cx,
+        )),
         SettingsPage::Workspaces => panel.child(super::project_workspaces::render_list(view, cx)),
         SettingsPage::Workspace(id) => {
             panel.child(super::project_workspaces::render_settings(view, id, cx))

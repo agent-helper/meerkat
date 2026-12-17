@@ -772,6 +772,16 @@ impl Conversation {
                 }
             }))
         });
+        if crate::cloud_account::configured_origin().is_some() {
+            cx.observe(&cloud_account, |_, _, cx| cx.notify()).detach();
+            cx.observe_window_activation(window, |view: &mut Self, window, cx| {
+                if window.is_window_active() {
+                    view.cloud_account
+                        .update(cx, |account, cx| account.check_browser_if_pending(cx));
+                }
+            })
+            .detach();
+        }
         let mut check_at_startup = false;
         let worker = setup.and_then(|setup| {
             state.hosts.dev_command = crate::host_setup::dev_command(&setup.spec);
@@ -1429,6 +1439,12 @@ impl Conversation {
                 && self.state.host_tab() == crate::state::HostTab::Usage)
         {
             self.state.apply(DesktopAction::CloseUsage);
+        }
+        if self.state.settings_open
+            && self.state.settings_page() == crate::state::SettingsPage::Account
+        {
+            self.cloud_account
+                .update(cx, |account, cx| account.ensure_loaded(cx));
         }
         self.runtime_inputs.sync(&self.state, window, cx);
         self.peer_inputs.sync(&self.state, window, cx);
@@ -4966,10 +4982,22 @@ impl Conversation {
                                     .check_side(gpui_kit::component::Side::Right);
                                 let menu = if crate::cloud_account::configured_origin().is_some() {
                                     let account_view = entity.clone();
+                                    let label = entity
+                                        .upgrade()
+                                        .map(|view| {
+                                            let account = view.read(cx).cloud_account.clone();
+                                            let label = account.read(cx).menu_label(locale);
+                                            window.defer(cx, move |_, cx| {
+                                                account.update(cx, |account, cx| {
+                                                    account.ensure_loaded(cx);
+                                                });
+                                            });
+                                            label
+                                        })
+                                        .unwrap_or("Meerkat Cloud…");
                                     menu.item(
-                                        PopupMenuItem::new("Meerkat Cloud…")
-                                            .icon(IconName::User)
-                                            .on_click(move |_, window, cx| {
+                                        PopupMenuItem::new(label).icon(IconName::User).on_click(
+                                            move |_, window, cx| {
                                                 if let Some(view) = account_view.upgrade() {
                                                     let account =
                                                         view.read(cx).cloud_account.clone();
@@ -4979,7 +5007,8 @@ impl Conversation {
                                                         );
                                                     });
                                                 }
-                                            }),
+                                            },
+                                        ),
                                     )
                                     .separator()
                                 } else {

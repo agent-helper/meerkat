@@ -14,6 +14,7 @@ pub enum SettingsPage {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     Buddy,
     Shortcuts,
+    Account,
     Workspaces,
     Workspace(u64),
     Host(HostKey),
@@ -42,6 +43,9 @@ impl State {
                 SettingsPage::Workspaces
             }
             SettingsPage::Host(HostKey::Remote(id)) if !self.hosts.is_remote(id) => {
+                SettingsPage::General
+            }
+            SettingsPage::Account if crate::cloud_account::configured_origin().is_none() => {
                 SettingsPage::General
             }
             page => page.clone(),

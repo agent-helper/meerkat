@@ -27,7 +27,7 @@ enum Action {
 }
 
 enum Outcome {
-    Status(Status),
+    Status(Box<Status>),
     Pending,
     Claimed(String),
     BrowserOpened,
@@ -54,6 +54,22 @@ impl Account {
             pending: false,
             poll: None,
         }
+    }
+
+    pub(super) fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.status, Status::Unknown) {
+            self.dispatch(Action::Refresh, cx);
+        }
+    }
+
+    pub(super) fn check_browser_if_pending(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.status, Status::Browser(_)) {
+            self.dispatch(Action::CheckBrowser, cx);
+        }
+    }
+
+    pub(super) fn menu_label(&self, locale: Locale) -> &'static str {
+        menu_label_for_status(&self.status, locale)
     }
 
     fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
@@ -84,7 +100,7 @@ impl Account {
             let _ = this.update(cx, |account, cx| {
                 account.busy = false;
                 match result {
-                    Ok(Outcome::Status(status)) => account.status = status,
+                    Ok(Outcome::Status(status)) => account.status = *status,
                     Ok(Outcome::Pending) => account.pending = true,
                     Ok(Outcome::BrowserOpened) => {}
                     Ok(Outcome::Claimed(endpoint)) => {
@@ -148,17 +164,17 @@ fn perform(
 ) -> Result<Outcome, Error> {
     let cloud = Cloud::new(origin)?;
     match (action, status) {
-        (Action::Refresh, _) => Ok(Outcome::Status(
+        (Action::Refresh, _) => Ok(Outcome::Status(Box::new(
             cloud.restore()?.map_or(Status::SignedOut, Status::SignedIn),
-        )),
+        ))),
         (Action::SignIn, Status::SignedOut) => {
             let login = cloud.start()?;
             browser(&login)?;
-            Ok(Outcome::Status(Status::Browser(login)))
+            Ok(Outcome::Status(Box::new(Status::Browser(login))))
         }
         (Action::CheckBrowser, Status::Browser(login)) => {
             Ok(cloud.finish(&login)?.map_or(Outcome::Pending, |session| {
-                Outcome::Status(Status::SignedIn(session))
+                Outcome::Status(Box::new(Status::SignedIn(session)))
             }))
         }
         (Action::ReopenBrowser, Status::Browser(login)) => {
@@ -168,7 +184,7 @@ fn perform(
         (Action::Bind(provider), Status::SignedIn(session)) => {
             let login = cloud.start_binding(&session, provider)?;
             browser(&login)?;
-            Ok(Outcome::Status(Status::Binding(session, login)))
+            Ok(Outcome::Status(Box::new(Status::Binding(session, login))))
         }
         (Action::CheckBrowser, Status::Binding(mut session, login)) => {
             let Some(provider) = cloud.finish_binding(&session, &login)? else {
@@ -178,7 +194,7 @@ fn perform(
             if !providers.contains(&provider) {
                 providers.push(provider);
             }
-            Ok(Outcome::Status(Status::SignedIn(session)))
+            Ok(Outcome::Status(Box::new(Status::SignedIn(session))))
         }
         (Action::Claim, Status::SignedIn(session)) => {
             let host = host.ok_or(Error::HostUnavailable)?;
@@ -186,7 +202,7 @@ fn perform(
         }
         (Action::SignOut, Status::SignedIn(session)) => {
             cloud.logout(&session)?;
-            Ok(Outcome::Status(Status::SignedOut))
+            Ok(Outcome::Status(Box::new(Status::SignedOut)))
         }
         _ => Err(Error::InvalidReply),
     }
@@ -218,21 +234,27 @@ fn problem(error: Error, locale: Locale) -> String {
     .into()
 }
 
-pub(super) fn open(account: Entity<Account>, locale: Locale, window: &mut Window, cx: &mut App) {
-    account.update(cx, |account, cx| {
-        if matches!(account.status, Status::Unknown) {
-            account.dispatch(Action::Refresh, cx);
+fn menu_label_for_status(status: &Status, locale: Locale) -> &'static str {
+    match status {
+        Status::Unknown => "Meerkat Cloud…",
+        Status::SignedOut => locale.text("Sign in to Meerkat Cloud…", "登录 Meerkat Cloud…"),
+        Status::Browser(_) => {
+            locale.text("Signing in to Meerkat Cloud…", "正在登录 Meerkat Cloud…")
         }
-    });
+        Status::SignedIn(_) | Status::Binding(_, _) => {
+            locale.text("Meerkat Cloud (Signed in)…", "Meerkat Cloud（已登录）…")
+        }
+    }
+}
+
+pub(super) fn open(account: Entity<Account>, locale: Locale, window: &mut Window, cx: &mut App) {
+    account.update(cx, |account, cx| account.ensure_loaded(cx));
     let content = cx.new(|cx: &mut Context<AccountView>| {
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |view: &mut AccountView, window, cx| {
             if window.is_window_active() {
-                view.account.update(cx, |account, cx| {
-                    if matches!(account.status, Status::Browser(_)) {
-                        account.dispatch(Action::CheckBrowser, cx);
-                    }
-                });
+                view.account
+                    .update(cx, |account, cx| account.check_browser_if_pending(cx));
             }
         })
         .detach();
@@ -250,58 +272,66 @@ struct AccountView {
 
 impl Render for AccountView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let locale = self.locale;
-        let account = self.account.read(cx);
-        let muted = cx.theme().muted_foreground;
-        let button = |id, label, action, primary| {
-            let account = self.account.clone();
-            let button = Button::new(id).label(label).disabled(account.read(cx).busy);
-            let button = if primary {
-                button.primary()
-            } else {
-                button.outline()
-            };
-            button.on_click(move |_, _, cx| {
-                account.update(cx, |account, cx| account.dispatch(action, cx))
-            })
+        render_content(&self.account, self.locale, cx)
+    }
+}
+
+pub(super) fn render_content(
+    account_entity: &Entity<Account>,
+    locale: Locale,
+    cx: &App,
+) -> impl IntoElement {
+    let account = account_entity.read(cx);
+    let muted = cx.theme().muted_foreground;
+    let button = |id, label, action, primary| {
+        let account = account_entity.clone();
+        let button = Button::new(id).label(label).disabled(account.read(cx).busy);
+        let button = if primary {
+            button.primary()
+        } else {
+            button.outline()
         };
-        let Some(origin) = &account.origin else {
-            return div().text_sm().child(locale.text(
-                "This build has no Meerkat Cloud address configured.",
-                "此构建尚未配置 Meerkat Cloud 地址。",
-            ));
-        };
-        let mut body = div().flex().flex_col().gap_3().text_sm().child(
-            div()
-                .text_color(muted)
-                .child(origin.origin().ascii_serialization()),
-        );
-        let actions = div().flex().flex_wrap().gap_2();
-        body = match &account.status {
-            Status::Unknown => body.child(actions.child(button(
-                "cloud-refresh",
-                locale.text("Refresh account", "刷新账号"),
-                Action::Refresh,
-                true,
-            ))),
-            Status::SignedOut => body.child(
-                actions
-                    .child(button(
-                        "cloud-login",
-                        locale.text("Sign in to Meerkat", "登录 Meerkat"),
-                        Action::SignIn,
-                        true,
-                    ))
-                    .child(button(
-                        "cloud-refresh",
-                        locale.text("Refresh", "刷新"),
-                        Action::Refresh,
-                        false,
-                    )),
-            ),
-            Status::Browser(login) | Status::Binding(_, login) => {
-                let flow = login.flow();
-                let (instructions, finish) = match flow {
+        button.on_click(move |_, _, cx| {
+            account.update(cx, |account, cx| account.dispatch(action, cx))
+        })
+    };
+    let Some(origin) = &account.origin else {
+        return div().text_sm().child(locale.text(
+            "This build has no Meerkat Cloud address configured.",
+            "此构建尚未配置 Meerkat Cloud 地址。",
+        ));
+    };
+    let mut body = div().flex().flex_col().gap_3().text_sm().child(
+        div()
+            .text_color(muted)
+            .child(origin.origin().ascii_serialization()),
+    );
+    let actions = div().flex().flex_wrap().gap_2();
+    body = match &account.status {
+        Status::Unknown => body.child(actions.child(button(
+            "cloud-refresh",
+            locale.text("Refresh account", "刷新账号"),
+            Action::Refresh,
+            true,
+        ))),
+        Status::SignedOut => body.child(
+            actions
+                .child(button(
+                    "cloud-login",
+                    locale.text("Sign in to Meerkat", "登录 Meerkat"),
+                    Action::SignIn,
+                    true,
+                ))
+                .child(button(
+                    "cloud-refresh",
+                    locale.text("Refresh", "刷新"),
+                    Action::Refresh,
+                    false,
+                )),
+        ),
+        Status::Browser(login) | Status::Binding(_, login) => {
+            let flow = login.flow();
+            let (instructions, finish) = match flow {
                     BrowserFlow::SignIn => (
                         locale.text("Choose a sign-in method in your browser. Meerkat will sign in automatically.", "请在浏览器选择登录方式，授权后 Meerkat 将自动登录。"),
                         locale.text("Check now", "立即检查"),
@@ -315,166 +345,200 @@ impl Render for AccountView {
                         locale.text("Finish linking", "完成绑定"),
                     ),
                 };
-                body.child(div().child(instructions)).child(
-                    actions
-                        .child(button("cloud-check", finish, Action::CheckBrowser, true))
-                        .when(matches!(flow, BrowserFlow::SignIn), |actions| {
-                            actions.child(button(
-                                "cloud-reopen",
-                                locale.text("Open browser", "打开浏览器"),
-                                Action::ReopenBrowser,
-                                false,
-                            ))
-                        })
-                        .child(button(
-                            "cloud-cancel",
-                            locale.text("Cancel", "取消"),
-                            Action::CancelBrowser,
+            body.child(div().child(instructions)).child(
+                actions
+                    .child(button("cloud-check", finish, Action::CheckBrowser, true))
+                    .when(matches!(flow, BrowserFlow::SignIn), |actions| {
+                        actions.child(button(
+                            "cloud-reopen",
+                            locale.text("Open browser", "打开浏览器"),
+                            Action::ReopenBrowser,
                             false,
-                        )),
-                )
-            }
-            Status::SignedIn(session) => {
-                let owner = self.account.downgrade();
-                let count = session.hosts.len();
-                let hosts = uniform_list("cloud-hosts", count, move |range, _, cx| {
-                    let Some(owner) = owner.upgrade() else {
-                        return Vec::new();
-                    };
-                    let Status::SignedIn(session) = &owner.read(cx).status else {
-                        return Vec::new();
-                    };
-                    range
-                        .filter_map(|index| session.hosts.get(index))
-                        .map(|host| {
-                            let label = format!("{}…{}", &host[..16], &host[48..]);
-                            let host = host.clone();
-                            div()
-                                .h_7()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .child(label)
-                                .child(
-                                    Button::new(SharedString::from(format!("copy-{host}")))
-                                        .ghost()
-                                        .xsmall()
-                                        .label(locale.text("Copy", "复制"))
-                                        .on_click(move |_, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                host.clone(),
-                                            ))
-                                        }),
-                                )
-                        })
-                        .collect()
-                })
-                .h(px((count.min(6) * 28) as f32));
-                body.child(
-                    div().child(locale.text("Account ID", "账号 ID")).child(
+                        ))
+                    })
+                    .child(button(
+                        "cloud-cancel",
+                        locale.text("Cancel", "取消"),
+                        Action::CancelBrowser,
+                        false,
+                    )),
+            )
+        }
+        Status::SignedIn(session) => {
+            let owner = account_entity.downgrade();
+            let count = session.hosts.len();
+            let hosts = uniform_list("cloud-hosts", count, move |range, _, cx| {
+                let Some(owner) = owner.upgrade() else {
+                    return Vec::new();
+                };
+                let Status::SignedIn(session) = &owner.read(cx).status else {
+                    return Vec::new();
+                };
+                range
+                    .filter_map(|index| session.hosts.get(index))
+                    .map(|host| {
+                        let label = format!("{}…{}", &host[..16], &host[48..]);
+                        let host = host.clone();
                         div()
+                            .h_7()
+                            .flex()
+                            .items_center()
+                            .justify_between()
                             .text_xs()
-                            .text_color(muted)
-                            .child(session.account.to_string()),
-                    ),
-                )
-                .child(match &session.providers {
-                    Some(providers) => {
-                        let linked = match (
-                            providers.contains(&Provider::Github),
-                            providers.contains(&Provider::Wechat),
-                        ) {
-                            (true, true) => locale.text("GitHub and WeChat", "GitHub 和微信"),
-                            (true, false) => "GitHub",
-                            (false, true) => locale.text("WeChat", "微信"),
-                            (false, false) => locale.text("None", "无"),
-                        };
-                        div()
-                            .child(locale.text("Linked sign-in methods", "已绑定的登录方式"))
-                            .child(div().text_color(muted).child(linked))
+                            .child(label)
                             .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .mt_2()
-                                    .when(!providers.contains(&Provider::Github), |actions| {
-                                        actions.child(button(
-                                            "cloud-bind-github",
-                                            locale.text("Link GitHub", "绑定 GitHub"),
-                                            Action::Bind(Provider::Github),
-                                            false,
-                                        ))
-                                    })
-                                    .when(!providers.contains(&Provider::Wechat), |actions| {
-                                        actions.child(button(
-                                            "cloud-bind-wechat",
-                                            locale.text("Link WeChat", "绑定微信"),
-                                            Action::Bind(Provider::Wechat),
-                                            false,
+                                Button::new(SharedString::from(format!("copy-{host}")))
+                                    .ghost()
+                                    .xsmall()
+                                    .label(locale.text("Copy", "复制"))
+                                    .on_click(move |_, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            host.clone(),
                                         ))
                                     }),
                             )
-                    }
-                    None => div().text_color(muted).child(locale.text(
-                        "Could not load linked sign-in methods. Refresh to retry.",
-                        "无法加载已绑定的登录方式，请刷新后重试。",
-                    )),
-                })
-                .child(div().child(locale.text("Owned Hosts", "已认领的 Host")))
-                .when(session.hosts.is_empty(), |body| {
-                    body.child(
-                        div()
-                            .text_color(muted)
-                            .child(locale.text("No Hosts claimed yet.", "还没有认领 Host。")),
-                    )
-                })
-                .child(hosts)
-                .child(
-                    actions
-                        .when(account.local_host.is_some(), |actions| {
-                            actions.child(button(
-                                "cloud-claim",
-                                locale.text("Claim this Host", "认领本机 Host"),
-                                Action::Claim,
-                                true,
-                            ))
-                        })
-                        .child(button(
-                            "cloud-refresh",
-                            locale.text("Refresh", "刷新"),
-                            Action::Refresh,
-                            false,
-                        ))
-                        .child(button(
-                            "cloud-logout",
-                            locale.text("Sign out", "退出登录"),
-                            Action::SignOut,
-                            false,
-                        )),
+                    })
+                    .collect()
+            })
+            .h(px((count.min(6) * 28) as f32));
+            body.child(
+                div().child(locale.text("Account ID", "账号 ID")).child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(session.account.to_string()),
+                ),
+            )
+            .child(match &session.providers {
+                Some(providers) => {
+                    let linked = match (
+                        providers.contains(&Provider::Github),
+                        providers.contains(&Provider::Wechat),
+                    ) {
+                        (true, true) => locale.text("GitHub and WeChat", "GitHub 和微信"),
+                        (true, false) => "GitHub",
+                        (false, true) => locale.text("WeChat", "微信"),
+                        (false, false) => locale.text("None", "无"),
+                    };
+                    div()
+                        .child(locale.text("Linked sign-in methods", "已绑定的登录方式"))
+                        .child(div().text_color(muted).child(linked))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_2()
+                                .mt_2()
+                                .when(!providers.contains(&Provider::Github), |actions| {
+                                    actions.child(button(
+                                        "cloud-bind-github",
+                                        locale.text("Link GitHub", "绑定 GitHub"),
+                                        Action::Bind(Provider::Github),
+                                        false,
+                                    ))
+                                })
+                                .when(!providers.contains(&Provider::Wechat), |actions| {
+                                    actions.child(button(
+                                        "cloud-bind-wechat",
+                                        locale.text("Link WeChat", "绑定微信"),
+                                        Action::Bind(Provider::Wechat),
+                                        false,
+                                    ))
+                                }),
+                        )
+                }
+                None => div().text_color(muted).child(locale.text(
+                    "Could not load linked sign-in methods. Refresh to retry.",
+                    "无法加载已绑定的登录方式，请刷新后重试。",
+                )),
+            })
+            .child(div().child(locale.text("Owned Hosts", "已认领的 Host")))
+            .when(session.hosts.is_empty(), |body| {
+                body.child(
+                    div()
+                        .text_color(muted)
+                        .child(locale.text("No Hosts claimed yet.", "还没有认领 Host。")),
                 )
-            }
-        };
-        body.when(account.busy, |body| {
-            body.child(
-                div()
-                    .text_color(muted)
-                    .child(locale.text("Working", "正在处理")),
+            })
+            .child(hosts)
+            .child(
+                actions
+                    .when(account.local_host.is_some(), |actions| {
+                        actions.child(button(
+                            "cloud-claim",
+                            locale.text("Claim this Host", "认领本机 Host"),
+                            Action::Claim,
+                            true,
+                        ))
+                    })
+                    .child(button(
+                        "cloud-refresh",
+                        locale.text("Refresh", "刷新"),
+                        Action::Refresh,
+                        false,
+                    ))
+                    .child(button(
+                        "cloud-logout",
+                        locale.text("Sign out", "退出登录"),
+                        Action::SignOut,
+                        false,
+                    )),
             )
-        })
-        .when(account.pending, |body| {
-            body.child(div().text_color(muted).child(locale.text(
-                "Browser authorization is still pending.",
-                "浏览器授权尚未完成。",
-            )))
-        })
-        .when_some(account.problem, |body, error| {
-            body.child(
-                div()
-                    .text_color(cx.theme().danger)
-                    .child(problem(error, locale)),
-            )
-        })
+        }
+    };
+    body.when(account.busy, |body| {
+        body.child(
+            div()
+                .text_color(muted)
+                .child(locale.text("Working", "正在处理")),
+        )
+    })
+    .when(account.pending, |body| {
+        body.child(div().text_color(muted).child(locale.text(
+            "Browser authorization is still pending.",
+            "浏览器授权尚未完成。",
+        )))
+    })
+    .when_some(account.problem, |body, error| {
+        body.child(
+            div()
+                .text_color(cx.theme().danger)
+                .child(problem(error, locale)),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Status, menu_label_for_status};
+    use meerkat_presentation::language::Locale;
+
+    #[test]
+    fn menu_label_reflects_known_account_status() {
+        assert_eq!(
+            menu_label_for_status(&Status::Unknown, Locale::English),
+            "Meerkat Cloud…"
+        );
+        assert_eq!(
+            menu_label_for_status(&Status::Unknown, Locale::Chinese),
+            "Meerkat Cloud…"
+        );
+        assert_eq!(
+            menu_label_for_status(&Status::SignedOut, Locale::English),
+            "Sign in to Meerkat Cloud…"
+        );
+        assert_eq!(
+            menu_label_for_status(&Status::SignedOut, Locale::Chinese),
+            "登录 Meerkat Cloud…"
+        );
+        let session = crate::cloud_account::Session::test_signed_in();
+        assert_eq!(
+            menu_label_for_status(&Status::SignedIn(session.clone()), Locale::English),
+            "Meerkat Cloud (Signed in)…"
+        );
+        assert_eq!(
+            menu_label_for_status(&Status::SignedIn(session), Locale::Chinese),
+            "Meerkat Cloud（已登录）…"
+        );
     }
 }

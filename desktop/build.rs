@@ -1,6 +1,7 @@
 //! Desktop native build inputs: the CoreBluetooth bridge on macOS and the prebuilt app
 //! icon resource on Windows MSVC.
 fn main() {
+    load_local_cloud_origin();
     println!("cargo::rerun-if-changed=assets/meerkat-app-icon.res");
     let target = |key| std::env::var(key).unwrap_or_default();
     if target("CARGO_CFG_TARGET_OS") == "macos" {
@@ -63,4 +64,57 @@ fn build_buddy(target: &str) {
         println!("cargo::rustc-link-arg-bin=meerkat=-Xlinker");
         println!("cargo::rustc-link-arg-bin=meerkat={argument}");
     }
+}
+
+fn load_local_cloud_origin() {
+    const KEY: &str = "MEERKAT_ACCOUNT_ORIGIN";
+    println!("cargo::rerun-if-env-changed={KEY}");
+    println!("cargo::rerun-if-changed=.env.local");
+    println!("cargo::rerun-if-changed=../.env.local");
+
+    // Process environment always wins (e.g. CI production builds or explicit local overrides).
+    if std::env::var_os(KEY).is_some() {
+        return;
+    }
+
+    let manifest_dir = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo CARGO_MANIFEST_DIR"),
+    );
+    for path in [
+        manifest_dir.join(".env.local"),
+        manifest_dir.join("../.env.local"),
+    ] {
+        if let Some(value) = read_env_value(&path, KEY) {
+            if !value.is_empty() {
+                println!("cargo::rustc-env={KEY}={value}");
+            }
+            return;
+        }
+    }
+}
+
+fn read_env_value(path: &std::path::Path, target_key: &str) -> Option<String> {
+    let content = std::fs::read_to_string(path).ok()?;
+    let mut found = None;
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let line = line.strip_prefix("export ").map_or(line, str::trim_start);
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != target_key {
+            continue;
+        }
+        let value = value.trim();
+        let unquoted = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+            .unwrap_or(value);
+        found = Some(unquoted.to_owned());
+    }
+    found
 }

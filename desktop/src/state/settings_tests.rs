@@ -348,3 +348,17 @@ fn settings_host_menu_tracks_one_expanded_host_independently_of_the_open_page() 
     assert!(state.settings_host_id().is_none());
     assert!(!state.usage_open);
 }
+
+#[test]
+fn account_settings_page_requires_configured_cloud_origin() {
+    use super::SettingsPage;
+
+    let (mut state, _dir) = remote_shown(Language::English);
+    state.apply(Action::OpenSettingsPage(SettingsPage::Account));
+    let expected = if crate::cloud_account::configured_origin().is_some() {
+        SettingsPage::Account
+    } else {
+        SettingsPage::General
+    };
+    assert_eq!(state.settings_page(), expected);
+}

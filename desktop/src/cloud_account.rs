@@ -109,6 +109,18 @@ pub(crate) struct Session {
     pub(crate) providers: Option<Vec<Provider>>,
 }
 
+#[cfg(test)]
+impl Session {
+    pub(crate) fn test_signed_in() -> Self {
+        Self {
+            account: Uuid::nil(),
+            token: String::new(),
+            hosts: Vec::new(),
+            providers: None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct LocalHost {
     pub(crate) config_dir: PathBuf,
