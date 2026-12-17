@@ -14,19 +14,16 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
     private var token: String?
     private var webSession: ASWebAuthenticationSession?
     private var webResult: CheckedContinuation<URL, any Error>?
-    private var githubBinding: CloudAccountAPI.Authorization?
     private(set) var busy = false
     private(set) var message: String?
     private(set) var profile: CloudAccountAPI.Profile?
     private(set) var providers: [Provider]?
     private(set) var identities: [CloudAccountAPI.LinkedIdentity] = []
-    private(set) var primaryProvider: Provider?
 
     var available: Bool { api != nil }
     var signedIn: Bool { token != nil }
     var allowsWeChat: Bool { wechat.configured }
     var canCancelWeChat: Bool { wechat.waiting }
-    var awaitingGitHubBinding: Bool { githubBinding != nil }
 
     override init() {
         let value = Bundle.main.object(forInfoDictionaryKey: "MeerkatAccountOrigin") as? String ?? ""
@@ -59,18 +56,9 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         identities.first { $0.provider == provider }
     }
 
-    func isPrimary(_ provider: Provider) -> Bool {
-        if let item = identity(for: provider) {
-            return item.isPrimary
-        }
-        return primaryProvider == provider
-    }
-
     private func loadAccount(_ api: CloudAccountAPI, token: String) async {
         do {
-            let loadedProfile = try await api.profile(bearer: token)
-            profile = loadedProfile
-            primaryProvider = loadedProfile.primaryProvider
+            profile = try await api.profile(bearer: token)
         } catch CloudAccountAPI.Failure.unauthorized {
             clearExpiredSession()
             return
@@ -84,10 +72,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         do {
             let response = try await api.identities(bearer: token)
             providers = response.providers
-            identities = response.identities ?? []
-            if let primary = response.primaryProvider {
-                primaryProvider = primary
-            }
+            identities = response.identities
         } catch CloudAccountAPI.Failure.unauthorized {
             clearExpiredSession()
         } catch {
@@ -104,8 +89,6 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             profile = nil
             providers = nil
             identities = []
-            primaryProvider = nil
-            githubBinding = nil
             message = "账号会话已失效，请重新登录。"
         } catch {
             message = "无法清理已失效的账号会话。"
@@ -123,20 +106,13 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             let authorization = try await api.startLogin(provider)
             switch provider {
             case .github:
-                let callback = try await authenticate(api.browserURL(for: authorization, binding: false))
-                guard callback.scheme == "meerkat-account", callback.host == "login", callback.path == "/complete",
-                      callback.user == nil, callback.password == nil, callback.port == nil, callback.fragment == nil,
-                      let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems,
-                      items.count == 1, items[0].name == "id", let id = items[0].value,
-                      UUID(uuidString: id) == authorization.id else {
-                    throw CloudAccountAPI.Failure.invalidResponse
-                }
+                try await authorizeGitHub(api, authorization)
             case .wechat:
                 try await authorizeWeChat(api, authorization)
             case .apple:
                 try await authorizeApple(api, authorization)
             }
-            guard let session = try await api.claimLogin(provider, authorization: authorization) else {
+            guard let session = try await api.claimLogin(authorization: authorization) else {
                 throw CloudAccountAPI.Failure.invalidResponse
             }
             let loadedProfile: CloudAccountAPI.Profile
@@ -149,7 +125,6 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             }
             token = session
             profile = loadedProfile
-            primaryProvider = loadedProfile.primaryProvider
             await loadIdentities(api, token: session)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
@@ -166,7 +141,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
     }
 
     func bind(_ provider: Provider) async {
-        guard !busy, githubBinding == nil, let api, let token else { return }
+        guard !busy, let api, let token else { return }
         busy = true
         message = nil
         defer { busy = false }
@@ -176,10 +151,7 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             let authorization = try await api.startBinding(provider, bearer: token)
             switch provider {
             case .github:
-                let url = try api.browserURL(for: authorization, binding: true)
-                guard await UIApplication.shared.open(url) else { throw URLError(.cannotOpenFile) }
-                githubBinding = authorization
-                return
+                try await authorizeGitHub(api, authorization)
             case .wechat:
                 try await authorizeWeChat(api, authorization)
             case .apple:
@@ -189,6 +161,8 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
                 throw CloudAccountAPI.Failure.invalidResponse
             }
             await loadAccount(api, token: token)
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            return
         } catch is CancellationError {
             return
         } catch {
@@ -196,46 +170,9 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
         }
     }
 
-    func finishGitHubBinding() async {
-        guard !busy, let authorization = githubBinding, let api, let token else { return }
-        busy = true
-        message = nil
-        defer { busy = false }
-        do {
-            guard try await api.claimBinding(.github, authorization: authorization, bearer: token) else {
-                message = "GitHub 授权尚未完成。"
-                return
-            }
-            githubBinding = nil
-            await loadAccount(api, token: token)
-        } catch {
-            switch error {
-            case CloudAccountAPI.Failure.throttled, is URLError: break
-            default: githubBinding = nil
-            }
-            message = Self.failureMessage(error, fallback: "GitHub 绑定未完成，请重试。")
-        }
-    }
-
-    func cancelGitHubBinding() {
-        guard !busy else { return }
-        githubBinding = nil
-        message = nil
-    }
-
-    func setPrimaryIdentity(_ provider: Provider) async {
-        guard !busy, let api, let token else { return }
-        busy = true
-        message = nil
-        defer { busy = false }
-        do {
-            _ = try await api.setPrimaryIdentity(provider, bearer: token)
-            await loadAccount(api, token: token)
-        } catch CloudAccountAPI.Failure.unauthorized {
-            clearExpiredSession()
-        } catch {
-            message = Self.failureMessage(error, fallback: "切换主显示身份失败，请重试。")
-        }
+    private func authorizeGitHub(_ api: CloudAccountAPI, _ authorization: CloudAccountAPI.Authorization) async throws {
+        let callback = try await authenticate(api.browserURL(for: authorization))
+        try api.validateGitHubCallback(callback, for: authorization)
     }
 
     func signOut() async {
@@ -249,8 +186,6 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             profile = nil
             providers = nil
             identities = []
-            primaryProvider = nil
-            githubBinding = nil
         } catch {
             message = "退出账号失败，请重试。"
         }
@@ -267,8 +202,6 @@ final class CloudAccount: NSObject, ASWebAuthenticationPresentationContextProvid
             profile = nil
             providers = nil
             identities = []
-            primaryProvider = nil
-            githubBinding = nil
         } catch {
             message = Self.failureMessage(error, fallback: "注销账号失败，请重试。")
         }
@@ -395,7 +328,6 @@ struct CloudAccountSection: View {
     @ViewBuilder
     private func linkedProviderRow(_ provider: CloudAccount.Provider) -> some View {
         let identity = account.identity(for: provider)
-        let isPrimary = account.isPrimary(provider)
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(providerTitle(provider))
@@ -406,16 +338,9 @@ struct CloudAccountSection: View {
                 }
             }
             Spacer()
-            if isPrimary {
-                Label("当前主账号", systemImage: "checkmark")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Button("设为主账号") {
-                    Task { await account.setPrimaryIdentity(provider) }
-                }
+            Label("已绑定", systemImage: "checkmark")
                 .font(.caption)
-            }
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -433,11 +358,7 @@ struct CloudAccountSection: View {
                                 Text(account.profile?.displayName ?? "已登录账号")
                                     .font(.headline)
                                     .lineLimit(1)
-                                if let primary = account.primaryProvider {
-                                    Text("主显示：\(providerTitle(primary))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                } else if let accountId = account.profile?.accountId {
+                                if let accountId = account.profile?.accountId {
                                     Text(accountId.uuidString)
                                         .font(.caption2.monospaced())
                                         .foregroundStyle(.secondary)
@@ -446,11 +367,7 @@ struct CloudAccountSection: View {
                             }
                         }
                         .padding(.vertical, 2)
-                        if account.awaitingGitHubBinding {
-                            Text("在浏览器授权 GitHub 后，返回这里完成绑定。").foregroundStyle(.secondary)
-                            Button("完成绑定") { Task { await account.finishGitHubBinding() } }
-                            Button("取消绑定") { account.cancelGitHubBinding() }
-                        } else if let providers = account.providers {
+                        if let providers = account.providers {
                             if providers.contains(.apple) {
                                 linkedProviderRow(.apple)
                             } else {

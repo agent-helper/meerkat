@@ -7,7 +7,7 @@ public struct CloudAccountAPI: Sendable {
 
         var channel: String {
             switch self {
-            case .github: "github"
+            case .github: "github_ios"
             case .wechat: "wechat_ios"
             case .apple: "apple_ios"
             }
@@ -27,7 +27,6 @@ public struct CloudAccountAPI: Sendable {
         public let accountId: UUID
         public let name: String?
         public let avatarUrl: String?
-        public let primaryProvider: Provider?
 
         public var displayName: String? {
             let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -50,19 +49,11 @@ public struct CloudAccountAPI: Sendable {
         public let provider: Provider
         public let displayName: String?
         public let avatarUrl: String?
-        public let isPrimary: Bool
     }
 
     public struct IdentitiesResponse: Decodable, Equatable, Sendable {
         public let providers: [Provider]
-        public let primaryProvider: Provider?
-        public let identities: [LinkedIdentity]?
-    }
-
-    public struct PrimaryIdentityResult: Decodable, Equatable, Sendable {
-        public let primaryProvider: Provider
-        public let name: String?
-        public let avatarUrl: String?
+        public let identities: [LinkedIdentity]
     }
 
     public enum Failure: Error, Equatable {
@@ -79,7 +70,6 @@ public struct CloudAccountAPI: Sendable {
         let displayName: String?
     }
     private struct BindingClaim: Encodable { let claimToken: String }
-    private struct PrimaryIdentityRequest: Encodable { let provider: Provider }
     private struct BindingResult: Decodable { let provider: Provider }
     private struct Session: Decodable { let accessToken: String }
     private struct Fault: Decodable { let error: String }
@@ -101,19 +91,15 @@ public struct CloudAccountAPI: Sendable {
     }
 
     public func startLogin(_ provider: Provider) async throws -> Authorization {
-        if provider == .github {
-            return try await start("v1/login/start", provider: provider, bearer: nil, body: nil)
-        }
-        return try await start("v1/account-auth/login/start", provider: provider, bearer: nil,
-                               body: encode(Channel(channel: provider.channel)))
+        try await start("v1/account-auth/login/start", provider: provider, bearer: nil)
     }
 
     public func startBinding(_ provider: Provider, bearer: String) async throws -> Authorization {
-        try await start("v1/account-auth/bind/start", provider: provider, bearer: bearer,
-                        body: encode(Channel(channel: provider.channel)))
+        try await start("v1/account-auth/bind/start", provider: provider, bearer: bearer)
     }
 
-    private func start(_ path: String, provider: Provider, bearer: String?, body: Data?) async throws -> Authorization {
+    private func start(_ path: String, provider: Provider, bearer: String?) async throws -> Authorization {
+        let body = try encode(Channel(channel: provider.channel))
         let reply = try await request(path, method: "POST", bearer: bearer, body: body)
         let authorization = try decode(Authorization.self, reply)
         guard validToken(authorization.claimToken), authorization.expiresIn > 0 else {
@@ -127,24 +113,33 @@ public struct CloudAccountAPI: Sendable {
             guard let nonce = authorization.nonce, !nonce.isEmpty, nonce.utf8.count <= 1024,
                   authorization.browserUrl == nil else { throw Failure.invalidResponse }
         case .github:
-            _ = try browserURL(for: authorization, binding: bearer != nil)
+            _ = try browserURL(for: authorization)
         }
         return authorization
     }
 
-    public func browserURL(for authorization: Authorization, binding: Bool) throws -> URL {
+    public func browserURL(for authorization: Authorization) throws -> URL {
         guard let url = authorization.browserUrl,
-              var browser = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let browser = URLComponents(url: url, resolvingAgainstBaseURL: false),
               browser.scheme == origin.scheme, browser.host == origin.host, browser.port == origin.port,
               browser.user == nil, browser.password == nil, browser.fragment == nil,
-              browser.percentEncodedPath == (binding ? "/v1/account-auth/browser" : "/v1/login/browser"),
+              browser.percentEncodedPath == "/v1/account-auth/browser",
               let items = browser.queryItems, items.count == 1, items[0].name == "id",
               let id = items[0].value, UUID(uuidString: id) == authorization.id else {
             throw Failure.invalidResponse
         }
-        if !binding { browser.queryItems?.append(URLQueryItem(name: "return_to", value: "ios")) }
-        guard let result = browser.url else { throw Failure.invalidResponse }
-        return result
+        return url
+    }
+
+    public func validateGitHubCallback(_ url: URL, for authorization: Authorization) throws {
+        guard let callback = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              callback.scheme == "meerkat-account", callback.host == "login",
+              callback.percentEncodedPath == "/complete", callback.user == nil,
+              callback.password == nil, callback.port == nil, callback.fragment == nil,
+              let items = callback.queryItems, items.count == 1, items[0].name == "id",
+              let id = items[0].value, UUID(uuidString: id) == authorization.id else {
+            throw Failure.invalidResponse
+        }
     }
 
     public func completeWeChat(_ authorization: Authorization, code: String, state: String) async throws {
@@ -178,9 +173,8 @@ public struct CloudAccountAPI: Sendable {
         )
     }
 
-    public func claimLogin(_ provider: Provider, authorization: Authorization) async throws -> String? {
-        let path = provider == .github ? "v1/login/claim" : "v1/account-auth/login/claim"
-        let reply = try await request(path, method: "POST", id: authorization.id,
+    public func claimLogin(authorization: Authorization) async throws -> String? {
+        let reply = try await request("v1/account-auth/login/claim", method: "POST", id: authorization.id,
                                       bearer: authorization.claimToken, pending: true)
         guard let data = reply else { return nil }
         let token = try decode(Session.self, data).accessToken
@@ -211,18 +205,6 @@ public struct CloudAccountAPI: Sendable {
 
     public func providers(bearer: String) async throws -> [Provider] {
         try await identities(bearer: bearer).providers
-    }
-
-    public func setPrimaryIdentity(_ provider: Provider, bearer: String) async throws -> PrimaryIdentityResult {
-        try decode(
-            PrimaryIdentityResult.self,
-            await request(
-                "v1/account-auth/primary-identity",
-                method: "PUT",
-                bearer: bearer,
-                body: encode(PrimaryIdentityRequest(provider: provider))
-            )
-        )
     }
 
     public func revoke(bearer: String) async throws {
