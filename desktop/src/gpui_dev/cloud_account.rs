@@ -34,6 +34,19 @@ enum Outcome {
     BrowserOpened,
 }
 
+pub(super) enum AccountEvent {
+    OpenSettings,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Activation {
+    OpenSettings,
+    StartSignIn,
+    RefreshThenActivate,
+    DeferUntilRefreshFinishes,
+    Noop,
+}
+
 pub(super) struct Account {
     origin: Option<Url>,
     local_host: Option<LocalHost>,
@@ -41,19 +54,50 @@ pub(super) struct Account {
     busy: bool,
     problem: Option<Error>,
     pending: bool,
+    pending_activate: bool,
+    open_settings_on_error: bool,
     poll: Option<Task<()>>,
 }
 
+impl EventEmitter<AccountEvent> for Account {}
+
 impl Account {
     pub(super) fn new(local_host: Option<LocalHost>) -> Self {
+        let origin = crate::cloud_account::configured_origin();
+        if let Some(origin) = &origin {
+            log::debug!(
+                "cloud account service origin: {}",
+                origin.origin().ascii_serialization()
+            );
+        }
         Self {
-            origin: crate::cloud_account::configured_origin(),
+            origin,
             local_host,
             status: Status::Unknown,
             busy: false,
             problem: None,
             pending: false,
+            pending_activate: false,
+            open_settings_on_error: false,
             poll: None,
+        }
+    }
+
+    pub(super) fn activate_entry(&mut self, cx: &mut Context<Self>) {
+        match activation_for_status(&self.status, self.busy) {
+            Activation::OpenSettings => cx.emit(AccountEvent::OpenSettings),
+            Activation::StartSignIn => {
+                self.open_settings_on_error = true;
+                self.dispatch(Action::SignIn, cx);
+            }
+            Activation::RefreshThenActivate => {
+                self.pending_activate = true;
+                self.dispatch(Action::Refresh, cx);
+            }
+            Activation::DeferUntilRefreshFinishes => {
+                self.pending_activate = true;
+            }
+            Activation::Noop => {}
         }
     }
 
@@ -112,6 +156,7 @@ impl Account {
             let result = task.await;
             let _ = this.update(cx, |account, cx| {
                 account.busy = false;
+                let succeeded = result.is_ok();
                 match result {
                     Ok(Outcome::Status(status)) => account.status = *status,
                     Ok(Outcome::Pending) => account.pending = true,
@@ -156,6 +201,21 @@ impl Account {
                             }
                         });
                     }));
+                }
+                if matches!(action, Action::Refresh)
+                    && std::mem::take(&mut account.pending_activate)
+                {
+                    if succeeded && matches!(account.status, Status::SignedOut) {
+                        account.open_settings_on_error = true;
+                        account.dispatch(Action::SignIn, cx);
+                    } else {
+                        cx.emit(AccountEvent::OpenSettings);
+                    }
+                } else if matches!(action, Action::SignIn)
+                    && std::mem::take(&mut account.open_settings_on_error)
+                    && !succeeded
+                {
+                    cx.emit(AccountEvent::OpenSettings);
                 }
                 cx.notify();
             });
@@ -245,6 +305,28 @@ fn problem(error: Error, locale: Locale) -> String {
         },
     }
     .into()
+}
+
+fn activation_for_status(status: &Status, busy: bool) -> Activation {
+    match status {
+        Status::SignedIn(_) | Status::Binding(_, _) | Status::Browser(_) => {
+            Activation::OpenSettings
+        }
+        Status::SignedOut => {
+            if busy {
+                Activation::Noop
+            } else {
+                Activation::StartSignIn
+            }
+        }
+        Status::Unknown => {
+            if busy {
+                Activation::DeferUntilRefreshFinishes
+            } else {
+                Activation::RefreshThenActivate
+            }
+        }
+    }
 }
 
 fn menu_label_for_status(status: &Status, locale: Locale) -> &'static str {
@@ -356,7 +438,7 @@ pub(super) fn render_content(
             account.update(cx, |account, cx| account.dispatch(action, cx))
         })
     };
-    let Some(origin) = &account.origin else {
+    if account.origin.is_none() {
         return card(cx)
             .p_4()
             .text_sm()
@@ -365,7 +447,7 @@ pub(super) fn render_content(
                 "This build has no account service address configured.",
                 "此构建尚未配置账号服务地址。",
             ));
-    };
+    }
 
     let mut page = div().flex().flex_col().gap_6().min_w_0();
 
@@ -872,30 +954,27 @@ pub(super) fn render_content(
         page = page.child(section_with_heading(hosts_heading, hosts_rows, cx));
     }
 
-    page.child(
-        div()
-            .px_1()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .text_xs()
-            .text_color(muted)
-            .child(if locale == Locale::Chinese {
-                format!("账号服务：{}", origin.origin().ascii_serialization())
-            } else {
-                format!("Account service: {}", origin.origin().ascii_serialization())
-            })
-            .when(account.busy, |footer| {
-                footer.child(locale.text("Working…", "正在处理…"))
-            }),
-    )
+    if account.busy {
+        page = page.child(
+            div()
+                .px_1()
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap_3()
+                .text_xs()
+                .text_color(muted)
+                .child(locale.text("Working…", "正在处理…")),
+        );
+    }
+    page
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        Status, menu_label_for_status, sidebar_summary_for_status, titlebar_tooltip_for_status,
+        Activation, Status, activation_for_status, menu_label_for_status,
+        sidebar_summary_for_status, titlebar_tooltip_for_status,
     };
     use meerkat_presentation::language::Locale;
 
@@ -948,6 +1027,31 @@ mod tests {
         assert_eq!(
             sidebar_summary_for_status(&Status::SignedIn(session), false, Locale::Chinese),
             ("账号".into(), "已登录 · 2 台 Host".into())
+        );
+    }
+
+    #[test]
+    fn activation_routes_signed_out_to_sign_in_and_signed_in_to_settings() {
+        assert_eq!(
+            activation_for_status(&Status::SignedOut, false),
+            Activation::StartSignIn
+        );
+        assert_eq!(
+            activation_for_status(&Status::SignedOut, true),
+            Activation::Noop
+        );
+        assert_eq!(
+            activation_for_status(&Status::Unknown, false),
+            Activation::RefreshThenActivate
+        );
+        assert_eq!(
+            activation_for_status(&Status::Unknown, true),
+            Activation::DeferUntilRefreshFinishes
+        );
+        let session = crate::cloud_account::Session::test_signed_in();
+        assert_eq!(
+            activation_for_status(&Status::SignedIn(session), false),
+            Activation::OpenSettings
         );
     }
 }

@@ -774,6 +774,20 @@ impl Conversation {
         });
         if crate::cloud_account::configured_origin().is_some() {
             cx.observe(&cloud_account, |_, _, cx| cx.notify()).detach();
+            cx.subscribe_in(
+                &cloud_account,
+                window,
+                |view, _, event: &cloud_account::AccountEvent, window, cx| match event {
+                    cloud_account::AccountEvent::OpenSettings => {
+                        view.dispatch(
+                            DesktopAction::OpenSettingsPage(crate::state::SettingsPage::Account),
+                            window,
+                            cx,
+                        );
+                    }
+                },
+            )
+            .detach();
             cx.observe_window_activation(window, |view: &mut Self, window, cx| {
                 if window.is_window_active() {
                     view.cloud_account
@@ -4995,15 +5009,11 @@ impl Conversation {
                                         .unwrap_or(locale.text("Account…", "账号…"));
                                     menu.item(
                                         PopupMenuItem::new(label).icon(IconName::User).on_click(
-                                            move |_, window, cx| {
+                                            move |_, _, cx| {
                                                 let _ = account_view.update(cx, |view, cx| {
-                                                    view.dispatch(
-                                                        DesktopAction::OpenSettingsPage(
-                                                            crate::state::SettingsPage::Account,
-                                                        ),
-                                                        window,
-                                                        cx,
-                                                    );
+                                                    view.cloud_account.update(cx, |account, cx| {
+                                                        account.activate_entry(cx);
+                                                    });
                                                 });
                                             },
                                         ),
@@ -5224,15 +5234,11 @@ impl Conversation {
                                                 cx,
                                             )
                                             .on_click(
-                                                cx.listener(|view, _, window, cx| {
+                                                cx.listener(|view, _, _, cx| {
                                                     cx.stop_propagation();
-                                                    view.dispatch(
-                                                        DesktopAction::OpenSettingsPage(
-                                                            crate::state::SettingsPage::Account,
-                                                        ),
-                                                        window,
-                                                        cx,
-                                                    );
+                                                    view.cloud_account.update(cx, |account, cx| {
+                                                        account.activate_entry(cx);
+                                                    });
                                                 }),
                                             ),
                                         )
