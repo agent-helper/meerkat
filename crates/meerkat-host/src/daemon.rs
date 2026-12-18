@@ -50,7 +50,7 @@ const TIMING: Timing = Timing {
 /// reported, threads or not, and a lost one as [`DaemonSnapshot::default`]. While
 /// disconnected, the control directory is watched (nothing above `codex_root`), and a
 /// socket that is there is tried again every 30 s; without one nothing is tried. On
-/// Windows the daemon's socket is AF_UNIX too (not verified there yet); elsewhere it cannot
+/// Windows the daemon's socket is AF_UNIX too; elsewhere it cannot
 /// be reached, and nothing starts.
 pub fn watch_daemon(
     codex_root: PathBuf,

@@ -6,6 +6,32 @@ use std::path::Path;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(any(unix, windows))]
+fn log_io(stage: &str, error: &std::io::Error) {
+    log::debug!(
+        "Codex daemon stage={stage} kind={:?} os_error={} error={error}",
+        error.kind(),
+        error
+            .raw_os_error()
+            .map_or_else(|| "none".to_owned(), |code| code.to_string())
+    );
+}
+
+#[cfg(any(unix, windows))]
+fn log_ws(stage: &str, error: &tokio_tungstenite::tungstenite::Error) {
+    use tokio_tungstenite::tungstenite::Error;
+    // Never include response bodies, headers or frames.
+    match error {
+        Error::Io(e) => log_io(stage, e),
+        Error::Http(response) => log::debug!(
+            "Codex daemon stage={stage} HTTP status={}",
+            response.status()
+        ),
+        Error::Protocol(e) => log::debug!("Codex daemon stage={stage} protocol={e}"),
+        _ => log::debug!("Codex daemon stage={stage} WebSocket error"),
+    }
+}
+
 #[cfg(not(any(unix, windows)))]
 pub(crate) async fn connect(_socket: &Path, _limits: &Limits) -> Result<Process, SdkError> {
     Err(SdkError::Unsupported)
@@ -32,13 +58,16 @@ pub(crate) async fn connect(socket: &Path, limits: &Limits) -> Result<Process, S
         .max_frame_size(Some(limits.frame_bytes));
     let handshake = async {
         #[cfg(unix)]
-        let stream = tokio::net::UnixStream::connect(socket).await;
+        let stream = tokio::net::UnixStream::connect(socket)
+            .await
+            .inspect_err(|e| log_io("socket.connect", e));
         #[cfg(windows)]
         let stream = windows::connect(socket).await;
         let stream = stream.map_err(|_| SdkError::Io)?;
         // The upgrade request needs a host even though the socket path addresses the daemon.
         tokio_tungstenite::client_async_with_config("ws://localhost/", stream, Some(config))
             .await
+            .inspect_err(|e| log_ws("websocket.handshake", e))
             .map_err(|_| SdkError::Io)
     };
     let (mut ws, _) = tokio::time::timeout(limits.init_timeout, handshake)
@@ -74,7 +103,10 @@ pub(crate) async fn connect(socket: &Path, limits: &Limits) -> Result<Process, S
                             // tungstenite answers pings itself.
                             Some(Ok(_)) => continue,
                             Some(Err(Error::Capacity(_))) => return Err(SdkError::FrameTooLarge),
-                            Some(Err(Error::Io(_))) => return Err(SdkError::Io),
+                            Some(Err(Error::Io(e))) => {
+                                log_io("websocket.read", &e);
+                                return Err(SdkError::Io);
+                            }
                             Some(Err(_)) => return Err(SdkError::Protocol),
                         };
                         let v = serde_json::from_str(&text).map_err(|_| SdkError::Protocol)?;
@@ -90,6 +122,7 @@ pub(crate) async fn connect(socket: &Path, limits: &Limits) -> Result<Process, S
                         let text = serde_json::to_string(&v).map_err(|_| SdkError::Protocol)?;
                         ws.send(Message::text(text))
                             .await
+                            .inspect_err(|e| log_ws("websocket.write", e))
                             .map_err(|_| SdkError::Io)?;
                     }
                 }

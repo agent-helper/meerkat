@@ -184,6 +184,19 @@ impl Rpc<'_> {
         params: Value,
         wait: std::time::Duration,
     ) -> Result<Value, SdkError> {
+        self.request(method, params, wait)
+            .await
+            .inspect_err(|error| {
+                log::debug!("Codex daemon stage=monitor.{method} error={error}");
+            })
+    }
+
+    async fn request(
+        &mut self,
+        method: &str,
+        params: Value,
+        wait: std::time::Duration,
+    ) -> Result<Value, SdkError> {
         self.sequence += 1;
         let id = RequestId::String(format!("meerkat-monitor-{}", self.sequence));
         let request = json!({"id": id, "method": method, "params": params});
