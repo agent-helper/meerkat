@@ -140,12 +140,11 @@ fn concurrent_init_returns_one_identity_and_scopes_tls_to_host() {
             std::fs::read(dir.join("admin/ca.der")).unwrap(),
         ))
         .unwrap();
-    let verifier = WebPkiServerVerifier::builder_with_provider(
-        roots.into(),
-        rustls::crypto::ring::default_provider().into(),
-    )
-    .build()
-    .unwrap();
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider().into();
+    let verifier = WebPkiServerVerifier::builder_with_provider(roots.into(), provider)
+        .build()
+        .unwrap();
     let pem = std::fs::read(dir.join("server-cert.pem")).unwrap();
     let leaf = rustls_pemfile::certs(&mut pem.as_slice())
         .next()

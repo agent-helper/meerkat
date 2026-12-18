@@ -300,6 +300,7 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, FetchError> {
             if added == 0 {
                 return Err("no usable system root certificates".to_string());
             }
+            #[allow(deprecated)]
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()

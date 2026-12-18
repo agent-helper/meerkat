@@ -24,7 +24,7 @@ core-foundation = "0.10"
 # Who serves the local Named Pipe, and the device key in Credential Manager; the crate is
 # already built for Tokio, the Host and desktop.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [dev-dependencies]
 meerkat-host = { path = "../meerkat-host" }

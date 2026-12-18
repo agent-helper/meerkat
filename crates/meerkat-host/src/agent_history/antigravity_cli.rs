@@ -274,8 +274,10 @@ fn launch_modes(root: &Path) -> Modes {
     if present.is_empty() {
         return modes;
     }
-    let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::All, ProcessRefreshKind::new());
+    let Ok(mut system) = System::new() else {
+        return modes;
+    };
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let pids: Vec<_> = system
         .processes()
         .iter()
@@ -284,7 +286,8 @@ fn launch_modes(root: &Path) -> Modes {
         .collect();
     system.refresh_processes_specifics(
         ProcessesToUpdate::Some(&pids),
-        ProcessRefreshKind::new()
+        true,
+        ProcessRefreshKind::nothing()
             .with_cmd(UpdateKind::Always)
             .with_cwd(UpdateKind::Always),
     );

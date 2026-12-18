@@ -29,7 +29,7 @@ meerkat-connectivity = { path = "../crates/meerkat-connectivity" }
 
 anyhow = "1"
 clap.workspace = true
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
 rcgen = { version = "0.14", features = ["x509-parser"] }
 time = "0.3"
 x509-parser = { version = "0.18", features = ["verify"] }

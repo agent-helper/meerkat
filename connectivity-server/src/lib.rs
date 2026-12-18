@@ -280,14 +280,14 @@ impl PrivateRelay {
         let key = rustls_pemfile::private_key(&mut BufReader::new(key_bytes.as_slice()))
             .map_err(|_| Error::Tls)?
             .ok_or(Error::Tls)?;
-        let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|_| Error::Tls)?
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|_| Error::Tls)?;
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|_| Error::Tls)?
+            .with_no_client_auth()
+            .with_single_cert(certs, key)
+            .map_err(|_| Error::Tls)?;
         let control = if let Some(managed) = &config.managed {
             let state = Arc::new(Managed::open(managed.clone())?);
             let listener = tokio::net::TcpListener::bind(managed.bind_addr)
@@ -484,6 +484,7 @@ mod tests {
             first: true.into(),
         });
         let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ServerConfig::builder_with_provider(provider.clone())
             .with_safe_default_protocol_versions()

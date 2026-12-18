@@ -19,7 +19,7 @@ pub struct DesktopMetrics {
 }
 
 struct DesktopProcessSampler {
-    system: System,
+    system: Option<System>,
     pid: Pid,
     started_at: Instant,
     last_sampled_at: Option<Instant>,
@@ -37,7 +37,7 @@ impl std::fmt::Debug for DesktopProcessSampler {
 impl DesktopProcessSampler {
     fn new() -> Self {
         Self {
-            system: System::new(),
+            system: System::new().ok(),
             pid: Pid::from_u32(std::process::id()),
             started_at: Instant::now(),
             last_sampled_at: None,
@@ -50,22 +50,33 @@ impl DesktopProcessSampler {
             .map(|prev| now.saturating_duration_since(prev));
         let cpu_valid = elapsed.is_some_and(|dt| dt >= MIN_CPU_DELTA && dt <= MAX_CPU_WINDOW);
 
-        self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[self.pid]),
-            ProcessRefreshKind::new().with_cpu().with_memory(),
-        );
+        let (cpu_percent_x10, memory_bytes, uptime_secs) =
+            if let Some(system) = self.system.as_mut() {
+                system.refresh_processes_specifics(
+                    ProcessesToUpdate::Some(&[self.pid]),
+                    true,
+                    ProcessRefreshKind::nothing().with_cpu().with_memory(),
+                );
 
-        let entry = self.system.process(self.pid);
-        let cpu_percent_x10 = if cpu_valid {
-            entry.map(|p| percent_to_x10(p.cpu_usage()))
-        } else {
-            None
-        };
-        let memory_bytes = entry.map_or(0, |p| p.memory());
-        let uptime_secs = entry
-            .map(|p| p.run_time())
-            .filter(|secs| *secs > 0)
-            .unwrap_or_else(|| now.saturating_duration_since(self.started_at).as_secs());
+                let entry = system.process(self.pid);
+                let cpu_percent_x10 = if cpu_valid {
+                    entry.map(|p| percent_to_x10(p.cpu_usage()))
+                } else {
+                    None
+                };
+                let memory_bytes = entry.map_or(0, |p| p.memory());
+                let uptime_secs = entry
+                    .map(|p| p.run_time())
+                    .filter(|secs| *secs > 0)
+                    .unwrap_or_else(|| now.saturating_duration_since(self.started_at).as_secs());
+                (cpu_percent_x10, memory_bytes, uptime_secs)
+            } else {
+                (
+                    None,
+                    0,
+                    now.saturating_duration_since(self.started_at).as_secs(),
+                )
+            };
 
         self.last_sampled_at = Some(now);
         DesktopMetrics {

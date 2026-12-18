@@ -18,7 +18,7 @@ const MIN_CPU_DELTA: Duration = Duration::from_millis(200);
 const MAX_CPU_WINDOW: Duration = Duration::from_secs(60);
 
 pub struct MetricsSampler {
-    system: System,
+    system: Option<System>,
     pid: Pid,
     started_at: Instant,
     last_sampled_at: Option<Instant>,
@@ -32,7 +32,7 @@ impl MetricsSampler {
 
     fn for_pid(pid: Pid) -> Self {
         Self {
-            system: System::new(),
+            system: System::new().ok(),
             pid,
             started_at: Instant::now(),
             last_sampled_at: None,
@@ -56,35 +56,61 @@ impl MetricsSampler {
             .map(|prev| now.saturating_duration_since(prev));
         let cpu_valid = elapsed.is_some_and(|dt| dt >= MIN_CPU_DELTA && dt <= MAX_CPU_WINDOW);
 
-        self.system
-            .refresh_cpu_specifics(CpuRefreshKind::new().with_cpu_usage());
-        self.system
-            .refresh_memory_specifics(MemoryRefreshKind::new().with_ram());
-        self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[self.pid]),
-            ProcessRefreshKind::new().with_cpu().with_memory(),
-        );
+        let (
+            process_cpu,
+            memory_bytes,
+            uptime_secs,
+            machine_cpu,
+            cpu_cores,
+            memory_used_bytes,
+            memory_total_bytes,
+        ) = if let Some(system) = self.system.as_mut() {
+            system.refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage());
+            system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+            system.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&[self.pid]),
+                true,
+                ProcessRefreshKind::nothing().with_cpu().with_memory(),
+            );
 
-        let process_entry = self.system.process(self.pid);
-        let process_cpu = if cpu_valid {
-            process_entry.map(|p| percent_to_x10(p.cpu_usage()))
-        } else {
-            None
-        };
-        let memory_bytes = process_entry.map_or(0, |p| p.memory());
-        let uptime_secs = process_entry
-            .map(|p| p.run_time())
-            .filter(|secs| *secs > 0)
-            .unwrap_or_else(|| now.saturating_duration_since(self.started_at).as_secs());
+            let process_entry = system.process(self.pid);
+            let process_cpu = if cpu_valid {
+                process_entry.map(|p| percent_to_x10(p.cpu_usage()))
+            } else {
+                None
+            };
+            let memory_bytes = process_entry.map_or(0, |p| p.memory());
+            let uptime_secs = process_entry
+                .map(|p| p.run_time())
+                .filter(|secs| *secs > 0)
+                .unwrap_or_else(|| now.saturating_duration_since(self.started_at).as_secs());
 
-        let machine_cpu = if cpu_valid {
-            Some(percent_to_x10(
-                self.system.global_cpu_usage().clamp(0.0, 100.0),
-            ))
+            let machine_cpu = if cpu_valid {
+                Some(percent_to_x10(system.global_cpu_usage().clamp(0.0, 100.0)))
+            } else {
+                None
+            };
+            let cpu_cores = u32::try_from(system.cpus().len()).unwrap_or(u32::MAX);
+            (
+                process_cpu,
+                memory_bytes,
+                uptime_secs,
+                machine_cpu,
+                cpu_cores,
+                system.used_memory(),
+                system.total_memory(),
+            )
         } else {
-            None
+            (
+                None,
+                0,
+                now.saturating_duration_since(self.started_at).as_secs(),
+                None,
+                0,
+                0,
+                0,
+            )
         };
-        let cpu_cores = u32::try_from(self.system.cpus().len()).unwrap_or(u32::MAX);
 
         let snapshot = HostMetricsView {
             sampled_at_ms: now_ms(),
@@ -97,8 +123,8 @@ impl MetricsSampler {
             machine: MachineMetrics {
                 cpu_percent_x10: machine_cpu,
                 cpu_cores,
-                memory_used_bytes: self.system.used_memory(),
-                memory_total_bytes: self.system.total_memory(),
+                memory_used_bytes,
+                memory_total_bytes,
             },
         };
 

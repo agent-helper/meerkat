@@ -639,7 +639,7 @@ pub fn create(icon: Icon, dispatch: impl Fn(Action) + Send + Sync + 'static) -> 
         quit.id().clone(),
     ];
     // The tray and desktop pet share this event handler.
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
         #[cfg(target_os = "macos")]
         if desktop_menu_secondary_activation() {
             return;
@@ -660,7 +660,7 @@ pub fn create(icon: Icon, dispatch: impl Fn(Action) + Send + Sync + 'static) -> 
                     .clone(),
             );
         }
-    }));
+    })));
     let builder = TrayIconBuilder::new()
         .with_menu(Box::new(menu.clone()))
         .with_tooltip("Meerkat · Idle");

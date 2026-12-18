@@ -201,11 +201,9 @@ fn managed_origin(dir: &Path, ca: &[u8]) -> Result<Url> {
     let origin = origin_url(&managed.public_origin)?;
     let mut roots = RootCertStore::empty();
     roots.add(CertificateDer::from(ca))?;
-    let verifier = WebPkiServerVerifier::builder_with_provider(
-        roots.into(),
-        rustls::crypto::ring::default_provider().into(),
-    )
-    .build()?;
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider().into();
+    let verifier = WebPkiServerVerifier::builder_with_provider(roots.into(), provider).build()?;
     let file = File::open(&config.certificate)?;
     ensure!(
         file.metadata()?.is_file() && file.metadata()?.len() <= 1024 * 1024,
