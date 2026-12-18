@@ -174,7 +174,7 @@ impl SessionWorktreeProbe {
 fn integration_changes_check_the_providers_revision() {
     let dir = tempfile::tempdir().unwrap();
     let mut core = fixtures::core(dir.path());
-    core.integrations_supported = [true, true];
+    core.integrations_supported = [true; crate::integrations::Agent::ALL.len()];
     let a = connect(&mut core);
     let snapshot = match ask(
         &mut core,
@@ -185,7 +185,10 @@ fn integration_changes_check_the_providers_revision() {
         R::Integrations(snapshot) => *snapshot,
         other => panic!("not integrations: {other:?}"),
     };
-    assert_eq!(snapshot.statuses.len(), 2);
+    assert_eq!(
+        snapshot.statuses.len(),
+        crate::integrations::Agent::ALL.len()
+    );
     let claude = snapshot
         .statuses
         .iter()

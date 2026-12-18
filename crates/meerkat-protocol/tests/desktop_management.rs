@@ -154,6 +154,11 @@ fn integration(
         busy: true,
         error,
         auto_update: None,
+        disabled: false,
+        last_hook_unix: None,
+        recent_hooks: vec![],
+        can_test_forwarder: false,
+        hook_forwarder: String::new(),
     }
 }
 #[test]
@@ -501,4 +506,30 @@ fn runtime_and_integration_reads_reject_missing_identity_and_invalid_limits() {
     assert!(
         IntegrationOperation::try_from(pb::DesktopIntegrationRequest { operation: None }).is_err()
     );
+}
+
+#[test]
+fn hook_health_round_trips_in_one_provider_list() {
+    let mut statuses = vec![];
+    for provider in [Provider::Claude, Provider::Codex, Provider::Antigravity] {
+        let mut status = integration(IntegrationState::Missing, None, None);
+        status.provider = provider;
+        status.last_hook_unix = Some(1730000000);
+        status.can_test_forwarder = true;
+        status.recent_hooks = vec![(1730000000, "SessionStart".into())];
+        status.hook_forwarder = "current".into();
+        status.disabled = provider == Provider::Claude;
+        statuses.push(status);
+    }
+    let original = IntegrationSnapshot {
+        identity: identity(),
+        revision: 5,
+        statuses,
+    };
+    let wire = pb::DesktopIntegrationSnapshot::from(original.clone());
+    let decoded = pb::DesktopIntegrationSnapshot::decode(wire.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(IntegrationSnapshot::try_from(decoded).unwrap(), original);
+    let mut duplicate = wire;
+    duplicate.statuses.push(duplicate.statuses[2].clone());
+    assert!(IntegrationSnapshot::try_from(duplicate).is_err());
 }

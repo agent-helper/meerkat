@@ -97,7 +97,6 @@ impl HostCore {
         memo: &mut Memo,
     ) -> u64 {
         use GlobalResource as G;
-        use meerkat_protocol::view::Provider;
         match key {
             ResourceKey::Global(G::Root) => *memo
                 .roots
@@ -136,10 +135,7 @@ impl HostCore {
                 self.runtime_requested,
                 shown_fingerprint(&self.login_env),
             )),
-            ResourceKey::Global(G::Integrations) => fingerprint(
-                [Provider::Claude, Provider::Codex]
-                    .map(|provider| self.integration_status(provider).revision),
-            ),
+            ResourceKey::Global(G::Integrations) => self.integrations_revision(),
             ResourceKey::Global(G::Remote) => self.remote_revisions.status,
             ResourceKey::Global(G::Devices) => self.remote_revisions.devices,
             ResourceKey::Pairing(_) => self.remote_revisions.pairing,

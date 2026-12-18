@@ -212,7 +212,10 @@ impl Effects {
         for job in core.take_integration_jobs() {
             let inbox = self.inbox.clone();
             std::thread::spawn(move || {
-                inbox.input(job.run(&crate::integrations::Process));
+                let result = job.run(&crate::integrations::Process);
+                let health = crate::integrations::HookHealth::read(&job.user_dir, job.agent);
+                inbox.input(Input::HookHealth(job.agent, health));
+                inbox.input(result);
             });
         }
         // The transcripts clients follow: a watch per file, started and stopped as the set
@@ -556,6 +559,7 @@ impl Effects {
     fn serve_link(&self, start: LinkStart) -> Option<crate::link::LinkServer> {
         use crate::{attention::HookEvent, link, locate};
         let inbox = self.inbox.clone();
+        let health = start.socket.with_file_name("hook-health");
         link::serve(&start.socket, move |request| {
             let Some(id) = request.hook["session_id"]
                 .as_str()
@@ -567,6 +571,17 @@ impl Effects {
             let Some(location) = locate::hook_location(&request, &locate::RealSystem) else {
                 return;
             };
+            // Only keep a timestamp. No transcript, tool input or session identifier.
+            if std::fs::create_dir_all(&health).is_ok() {
+                let marker = health.join(crate::integrations::health_name(request.provider));
+                if let Ok(file) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(marker)
+                {
+                    let _ = file.set_modified(std::time::SystemTime::now());
+                }
+            }
             let hook = request.hook;
             inbox.input(Input::Hook(HookEvent {
                 key,

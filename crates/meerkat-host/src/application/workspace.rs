@@ -314,21 +314,7 @@ impl HostCore {
     }
 
     pub(super) fn integration_status(&self, provider: Provider) -> IntegrationStatus {
-        let Some(agent) = Agent::of(host_provider(provider)) else {
-            return IntegrationStatus {
-                provider,
-                supported: false,
-                revision: 0,
-                state: IntegrationState::Unavailable,
-                trusted: None,
-                busy: false,
-                error: Some(operation_failure(
-                    "integration_unsupported",
-                    "Antigravity has no Meerkat hook plugin",
-                )),
-                auto_update: None,
-            };
-        };
+        let agent = Agent::of(host_provider(provider));
         let index = agent.index();
         let supported = self.integrations_supported[index];
         let busy = self.integration_busy[index];
@@ -342,7 +328,7 @@ impl HostCore {
                 )),
             ),
             None => (IntegrationState::Unknown(0), None, None),
-            Some(Status::Missing) => (IntegrationState::Missing, None, None),
+            Some(Status::Missing | Status::Disabled) => (IntegrationState::Missing, None, None),
             Some(Status::Installed { trusted }) => (IntegrationState::Installed, *trusted, None),
             Some(Status::Outdated) => (IntegrationState::Outdated, None, None),
             Some(Status::Unavailable(message)) => (
@@ -365,8 +351,24 @@ impl HostCore {
             trusted,
             busy,
             error,
+            disabled: matches!(self.integrations[index], Some(Status::Disabled)),
+            last_hook_unix: self.hook_health[index].received,
+            recent_hooks: self.hook_health[index].recent.clone(),
+            can_test_forwarder: cfg!(windows) && supported,
+            hook_forwarder: self.hook_health[index].forwarder.to_owned(),
             auto_update: self.integration_updates[index].as_ref().map(auto_update),
         }
+    }
+
+    // Health updates refresh subscribers without invalidating an install/remove action.
+    pub(super) fn integrations_revision(&self) -> u64 {
+        fingerprint((
+            Agent::ALL.map(|a| {
+                self.integration_status(super::operations::protocol_provider(a.provider()))
+                    .revision
+            }),
+            &self.hook_health,
+        ))
     }
 
     pub(crate) fn integration_operation(
@@ -377,13 +379,15 @@ impl HostCore {
     ) -> ClientReplyPayload {
         match operation {
             IntegrationOperation::Read => {
-                let statuses: Vec<_> = [Provider::Claude, Provider::Codex]
+                let statuses: Vec<_> = Agent::ALL
                     .into_iter()
-                    .map(|p| self.integration_status(p))
+                    .map(|a| {
+                        self.integration_status(super::operations::protocol_provider(a.provider()))
+                    })
                     .collect();
                 ClientReplyPayload::Integrations(Box::new(IntegrationSnapshot {
                     identity: self.identity(),
-                    revision: fingerprint(statuses.iter().map(|s| s.revision).collect::<Vec<_>>()),
+                    revision: self.integrations_revision(),
                     statuses,
                 }))
             }
@@ -399,17 +403,41 @@ impl HostCore {
                         "The plugin's state changed since it was read",
                     );
                 }
-                let Some(agent) = Agent::of(host_provider(provider)).filter(|_| status.supported)
-                else {
+                let agent = Agent::of(host_provider(provider));
+                if !status.supported {
                     return failure(
                         "integration_unsupported",
                         "This Host cannot install that Agent's plugin",
                     );
                 };
-                if status.busy {
+                if agent == Agent::Antigravity && action == IntegrationAction::Trust {
+                    return failure(
+                        "integration_unsupported",
+                        "Antigravity does not use Codex trust",
+                    );
+                }
+                let forwarder = matches!(
+                    action,
+                    IntegrationAction::TestForwarder | IntegrationAction::RepairForwarder
+                );
+                if forwarder && !status.can_test_forwarder {
+                    return failure(
+                        "integration_unsupported",
+                        "This Host has no Windows forwarder",
+                    );
+                }
+                if status.busy
+                    || self
+                        .integration_job
+                        .as_ref()
+                        .is_some_and(|job| job.done.is_none())
+                {
                     return failure("integration_busy", "The plugin is being changed already");
                 }
-                if self.integration_runtime(agent).is_none() {
+                if !forwarder
+                    && self.integration_runtime(agent).is_none()
+                    && !(agent == Agent::Antigravity && action == IntegrationAction::Remove)
+                {
                     return failure(
                         "runtime_not_found",
                         "The Agent's executable has not been found yet",
@@ -428,6 +456,12 @@ impl HostCore {
                         IntegrationAction::Install => crate::integrations::Task::Install,
                         IntegrationAction::Trust => crate::integrations::Task::Trust,
                         IntegrationAction::Remove => crate::integrations::Task::Remove,
+                        IntegrationAction::TestForwarder => {
+                            crate::integrations::Task::TestForwarder
+                        }
+                        IntegrationAction::RepairForwarder => {
+                            crate::integrations::Task::RepairForwarder
+                        }
                     },
                 );
                 self.after_change(false);
@@ -444,10 +478,7 @@ impl HostCore {
         let Some(job) = &self.integration_job else {
             return failure("not_found", "No such plugin job");
         };
-        let provider = super::operations::protocol_provider(match job.agent {
-            Agent::Claude => crate::runtime::Provider::Claude,
-            Agent::Codex => crate::runtime::Provider::Codex,
-        });
+        let provider = super::operations::protocol_provider(job.agent.provider());
         let status = self.integration_status(provider);
         let (state, error) = match &job.done {
             None => (ManagementJobState::Running, None),

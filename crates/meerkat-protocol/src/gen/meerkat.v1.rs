@@ -4143,7 +4143,7 @@ pub struct DesktopReadIntegrationJob {
     #[prost(string, tag = "1")]
     pub job_id: ::prost::alloc::string::String,
 }
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DesktopIntegrationStatus {
     #[prost(enumeration = "Provider", tag = "1")]
     pub provider: i32,
@@ -4166,6 +4166,28 @@ pub struct DesktopIntegrationStatus {
     /// Absent when none happened since a change of this plugin was last asked or ended.
     #[prost(message, optional, tag = "8")]
     pub auto_update: ::core::option::Option<DesktopIntegrationAutoUpdate>,
+    /// Last valid report received by this Host (Unix seconds). Absent if unseen.
+    #[prost(uint64, optional, tag = "9")]
+    pub last_hook_unix: ::core::option::Option<u64>,
+    /// direct, current, outdated, missing, unreadable or source unavailable.
+    /// Empty for older Hosts or before the check completes.
+    #[prost(string, tag = "10")]
+    pub hook_forwarder: ::prost::alloc::string::String,
+    /// Distinguishes disabled plugins from missing ones.
+    #[prost(bool, tag = "11")]
+    pub disabled: bool,
+    /// Newest first, up to five reports since the Host started. No payloads.
+    #[prost(message, repeated, tag = "12")]
+    pub recent_hooks: ::prost::alloc::vec::Vec<DesktopHookReceipt>,
+    #[prost(bool, tag = "13")]
+    pub can_test_forwarder: bool,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopHookReceipt {
+    #[prost(uint64, tag = "1")]
+    pub received_unix: u64,
+    #[prost(string, tag = "2")]
+    pub event: ::prost::alloc::string::String,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DesktopIntegrationStillOutdated {}
@@ -4200,7 +4222,7 @@ pub struct DesktopIntegrationSnapshot {
     pub statuses: ::prost::alloc::vec::Vec<DesktopIntegrationStatus>,
 }
 /// Closing a client notice does not erase a job or its failure for other clients.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DesktopIntegrationJob {
     #[prost(message, optional, tag = "1")]
     pub identity: ::core::option::Option<HostIdentity>,
@@ -5670,6 +5692,8 @@ pub enum DesktopIntegrationAction {
     Install = 1,
     Trust = 2,
     Remove = 3,
+    TestForwarder = 4,
+    RepairForwarder = 5,
 }
 impl DesktopIntegrationAction {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -5682,6 +5706,8 @@ impl DesktopIntegrationAction {
             Self::Install => "DESKTOP_INTEGRATION_ACTION_INSTALL",
             Self::Trust => "DESKTOP_INTEGRATION_ACTION_TRUST",
             Self::Remove => "DESKTOP_INTEGRATION_ACTION_REMOVE",
+            Self::TestForwarder => "DESKTOP_INTEGRATION_ACTION_TEST_FORWARDER",
+            Self::RepairForwarder => "DESKTOP_INTEGRATION_ACTION_REPAIR_FORWARDER",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -5691,6 +5717,8 @@ impl DesktopIntegrationAction {
             "DESKTOP_INTEGRATION_ACTION_INSTALL" => Some(Self::Install),
             "DESKTOP_INTEGRATION_ACTION_TRUST" => Some(Self::Trust),
             "DESKTOP_INTEGRATION_ACTION_REMOVE" => Some(Self::Remove),
+            "DESKTOP_INTEGRATION_ACTION_TEST_FORWARDER" => Some(Self::TestForwarder),
+            "DESKTOP_INTEGRATION_ACTION_REPAIR_FORWARDER" => Some(Self::RepairForwarder),
             _ => None,
         }
     }

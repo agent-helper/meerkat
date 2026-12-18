@@ -270,10 +270,29 @@ pub struct IntegrationStatus {
     pub busy: bool,
     pub error: Option<OperationFailure>,
     pub auto_update: Option<IntegrationAutoUpdate>,
+    pub last_hook_unix: Option<u64>,
+    pub recent_hooks: Vec<(u64, String)>,
+    pub can_test_forwarder: bool,
+    pub hook_forwarder: String,
+    pub disabled: bool,
 }
 impl TryFrom<pb::DesktopIntegrationStatus> for IntegrationStatus {
     type Error = ProtocolError;
     fn try_from(value: pb::DesktopIntegrationStatus) -> Result<Self, Self::Error> {
+        if value.recent_hooks.len() > 5
+            || value.recent_hooks.iter().any(|r| {
+                r.event.is_empty()
+                    || r.event.len() > 48
+                    || !r.event.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+        {
+            return Err(ProtocolError::InvalidField("recent_hooks"));
+        }
+        if value.hook_forwarder.len() > 64
+            || (value.disabled && IntegrationState::from(value.state) != IntegrationState::Missing)
+        {
+            return Err(ProtocolError::InvalidField("hook_health"));
+        }
         let state = IntegrationState::from(value.state);
         if value.trusted.is_some() && state != IntegrationState::Installed {
             return Err(ProtocolError::InvalidField("integration_trust"));
@@ -299,6 +318,15 @@ impl TryFrom<pb::DesktopIntegrationStatus> for IntegrationStatus {
             trusted: value.trusted,
             busy: value.busy,
             error: value.error.map(TryInto::try_into).transpose()?,
+            can_test_forwarder: value.can_test_forwarder,
+            last_hook_unix: value.last_hook_unix,
+            hook_forwarder: value.hook_forwarder,
+            disabled: value.disabled,
+            recent_hooks: value
+                .recent_hooks
+                .into_iter()
+                .map(|r| (r.received_unix, r.event))
+                .collect(),
             auto_update: value.auto_update.map(TryInto::try_into).transpose()?,
         })
     }
@@ -313,6 +341,18 @@ impl From<IntegrationStatus> for pb::DesktopIntegrationStatus {
             trusted: value.trusted,
             busy: value.busy,
             error: value.error.map(Into::into),
+            can_test_forwarder: value.can_test_forwarder,
+            last_hook_unix: value.last_hook_unix,
+            hook_forwarder: value.hook_forwarder,
+            disabled: value.disabled,
+            recent_hooks: value
+                .recent_hooks
+                .into_iter()
+                .map(|(received_unix, event)| pb::DesktopHookReceipt {
+                    received_unix,
+                    event,
+                })
+                .collect(),
             auto_update: value.auto_update.map(Into::into),
         }
     }
@@ -326,9 +366,6 @@ pub struct IntegrationSnapshot {
 impl TryFrom<pb::DesktopIntegrationSnapshot> for IntegrationSnapshot {
     type Error = ProtocolError;
     fn try_from(value: pb::DesktopIntegrationSnapshot) -> Result<Self, Self::Error> {
-        if value.statuses.len() > 2 {
-            return Err(ProtocolError::InvalidField("provider_limit"));
-        }
         let statuses = value
             .statuses
             .into_iter()

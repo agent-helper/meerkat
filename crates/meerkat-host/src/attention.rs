@@ -38,8 +38,8 @@ pub struct Notification {
     pub id: u64,
     pub key: SessionKey,
     pub kind: Kind,
-    /// The Claude subagent that waits (its `agent_id`); `None` for the main agent, as for
-    /// every Codex session and meerkat's own.
+    /// The subagent that waits (its `agent_id`); `None` for the main agent, as for
+    /// meerkat's own.
     pub agent: Option<String>,
     pub summary: String,
     pub cwd: String,
@@ -88,13 +88,13 @@ pub struct Attention {
     next_seq: u64,
     /// Claude: each agent's latest `PermissionRequest`, oldest first.
     remembered: HashMap<SessionKey, Vec<Request>>,
-    armed: HashMap<SessionKey, Armed>,
+    armed: HashMap<SessionKey, HashMap<Option<String>, Armed>>,
 }
 
 impl Attention {
     /// Feeds one hook event. Returns an `Arm` when a Codex approval timer must start.
     ///
-    /// A Claude event inside a subagent names it (`agent_id`): its tool results, denials
+    /// An event inside a subagent names it (`agent_id`): its tool results, denials
     /// and end settle that agent's items alone. The main agent's turn moving on (`Stop`,
     /// `StopFailure`, `UserPromptSubmit`) leaves what a subagent still waits for.
     pub fn hook(&mut self, event: HookEvent, now: SystemTime) -> Option<Arm> {
@@ -105,11 +105,10 @@ impl Attention {
         } = event;
         let name = text(&hook, "hook_event_name");
         let cwd = text(&hook, "cwd").to_string();
-        let agent = match key.0 {
-            Provider::Antigravity => return None,
-            Provider::Claude => hook["agent_id"].as_str().map(str::to_string),
-            Provider::Codex => None,
-        };
+        let agent = hook["agent_id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
         match name {
             "PermissionRequest" => {
                 let tool = text(&hook, "tool_name");
@@ -129,8 +128,8 @@ impl Attention {
                     Provider::Codex => {
                         self.next_seq += 1;
                         let seq = self.next_seq;
-                        self.armed.insert(
-                            key.clone(),
+                        self.armed.entry(key.clone()).or_default().insert(
+                            agent,
                             Armed {
                                 seq,
                                 summary,
@@ -171,7 +170,7 @@ impl Attention {
                     .as_str()
                     .unwrap_or_default()
                     .to_string();
-                self.raise(key, Kind::Question, question, cwd, location, now);
+                self.raise_as(key, agent, Kind::Question, question, cwd, location, now);
             }
             // A subagent finishing, or failing, is not the end of the user's turn, only of
             // what it waited for.
@@ -196,7 +195,25 @@ impl Attention {
                 };
                 self.raise(key, Kind::Failed, error.to_string(), cwd, location, now);
             }
-            "PostToolUse" | "PermissionDenied" | "UserPromptSubmit" => {
+            "Elicitation" if key.0 == Provider::Claude => {
+                self.raise_as(
+                    key,
+                    agent,
+                    Kind::Question,
+                    text(&hook, "message").to_owned(),
+                    cwd,
+                    location,
+                    now,
+                );
+            }
+            "ElicitationResult" if key.0 == Provider::Claude => {
+                for item in
+                    self.picked(|n| n.key == key && n.agent == agent && n.kind == Kind::Question)
+                {
+                    item.done = true;
+                }
+            }
+            "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "UserPromptSubmit" => {
                 self.settle_agent(&key, agent.as_deref())
             }
             // The plugin's report of a Claude turn's end (`turn.complete`). Refusing a
@@ -211,20 +228,36 @@ impl Attention {
             "Interrupt" => self.settle(&key),
             // Codex also ends a session after 30 minutes idle: nothing says the user saw
             // how its last turn ended.
+            "SessionEnd" if agent.is_some() => self.settle_agent(&key, agent.as_deref()),
             "SessionEnd" => self.ended(&key, |_| false),
             _ => {}
         }
         None
     }
 
+    fn disarm(&mut self, key: &SessionKey, agent: &Option<String>) -> Option<Armed> {
+        let timers = self.armed.get_mut(key)?;
+        let removed = timers.remove(agent);
+        if timers.is_empty() {
+            self.armed.remove(key);
+        }
+        removed
+    }
+
     /// A Codex approval timer elapsed: list it unless it was cancelled or superseded.
     pub fn due(&mut self, key: &SessionKey, seq: u64, now: SystemTime) {
-        if self.armed.get(key).is_none_or(|armed| armed.seq != seq) {
+        let Some((agent, _)) = self
+            .armed
+            .get(key)
+            .and_then(|timers| timers.iter().find(|(_, armed)| armed.seq == seq))
+        else {
             return;
-        }
-        if let Some(armed) = self.armed.remove(key) {
-            self.raise(
+        };
+        let agent = agent.clone();
+        if let Some(armed) = self.disarm(key, &agent) {
+            self.raise_as(
                 key.clone(),
+                agent,
                 Kind::Approval,
                 armed.summary,
                 armed.cwd,
@@ -329,12 +362,10 @@ impl Attention {
     }
 
     /// `agent` (`None`: the main agent) moved on: its items are handled and its remembered
-    /// request dropped; the main agent's also cancel a Codex timer. The main agent's items
+    /// request and Codex timer dropped. The main agent's items
     /// include how its turns ended.
     fn settle_agent(&mut self, key: &SessionKey, agent: Option<&str>) {
-        if agent.is_none() {
-            self.armed.remove(key);
-        }
+        self.disarm(key, &agent.map(str::to_owned));
         self.forget(key, agent);
         for item in self.picked(|n| &n.key == key && n.agent.as_deref() == agent) {
             item.done = true;
@@ -446,6 +477,7 @@ impl Attention {
 /// [`Attention::hook`], and so needs the session's location; any other event only settles.
 pub fn may_raise(provider: Provider, hook: &Value) -> bool {
     match text(hook, "hook_event_name") {
+        "Elicitation" => provider == Provider::Claude,
         "PermissionRequest" => provider == Provider::Codex,
         "Notification" => {
             provider == Provider::Claude

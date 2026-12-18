@@ -6,6 +6,8 @@ pub enum IntegrationAction {
     Install,
     Trust,
     Remove,
+    TestForwarder,
+    RepairForwarder,
 }
 impl TryFrom<i32> for IntegrationAction {
     type Error = ProtocolError;
@@ -14,6 +16,8 @@ impl TryFrom<i32> for IntegrationAction {
             Ok(pb::DesktopIntegrationAction::Install) => Ok(Self::Install),
             Ok(pb::DesktopIntegrationAction::Trust) => Ok(Self::Trust),
             Ok(pb::DesktopIntegrationAction::Remove) => Ok(Self::Remove),
+            Ok(pb::DesktopIntegrationAction::TestForwarder) => Ok(Self::TestForwarder),
+            Ok(pb::DesktopIntegrationAction::RepairForwarder) => Ok(Self::RepairForwarder),
             _ => Err(ProtocolError::InvalidField("integration_action")),
         }
     }
@@ -24,6 +28,8 @@ impl From<IntegrationAction> for pb::DesktopIntegrationAction {
             IntegrationAction::Install => Self::Install,
             IntegrationAction::Trust => Self::Trust,
             IntegrationAction::Remove => Self::Remove,
+            IntegrationAction::TestForwarder => Self::TestForwarder,
+            IntegrationAction::RepairForwarder => Self::RepairForwarder,
         }
     }
 }

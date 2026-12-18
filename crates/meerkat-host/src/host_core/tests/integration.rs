@@ -12,6 +12,7 @@ fn wire(agent: Agent) -> WireProvider {
     match agent {
         Agent::Claude => WireProvider::Claude,
         Agent::Codex => WireProvider::Codex,
+        Agent::Antigravity => WireProvider::Antigravity,
     }
 }
 
@@ -68,7 +69,7 @@ fn checked(dir: &std::path::Path, status: Status) -> HostCore {
 /// the user's default instance does, an isolated one does not).
 fn checked_with(dir: &std::path::Path, status: Status, updates: bool) -> HostCore {
     let mut core = fixtures::core(dir);
-    core.integrations_supported = [true; 2];
+    core.integrations_supported = [true; Agent::ALL.len()];
     core.updates_integrations = updates;
     core.input(Input::LoginEnvCaptured(Ok(())));
     let (generation, _, _) = core.take_runtime_detection().unwrap();
@@ -104,7 +105,7 @@ fn checked_with(dir: &std::path::Path, status: Status, updates: bool) -> HostCor
 /// A Host whose detection found Codex, and whose plugin check came back.
 fn codex_checked(dir: &std::path::Path, status: Status) -> HostCore {
     let mut core = fixtures::core(dir);
-    core.integrations_supported = [true; 2];
+    core.integrations_supported = [true; Agent::ALL.len()];
     core.provider_root_override = Some(dir.join("codex-home"));
     core.input(Input::LoginEnvCaptured(Ok(())));
     let (generation, _, _) = core.take_runtime_detection().unwrap();
@@ -252,16 +253,13 @@ fn unsupported_integrations_are_not_checked() {
     let mut core = HostCore::new(fixtures::options(dir.path()));
     assert_eq!(
         core.integrations_supported,
-        [
-            cfg!(any(target_os = "macos", windows)),
-            cfg!(any(target_os = "macos", windows))
-        ]
+        [cfg!(any(target_os = "macos", windows)); Agent::ALL.len()]
     );
-    // Simulate a platform with neither integration.
-    core.integrations_supported = [false; 2];
+    // Simulate a platform without hook integrations.
+    core.integrations_supported = [false; Agent::ALL.len()];
     core.input(Input::LoginEnvCaptured(Ok(())));
     let (generation, _, _) = core.take_runtime_detection().unwrap();
-    for provider in [Provider::Claude, Provider::Codex] {
+    for provider in Agent::ALL.map(Agent::provider) {
         core.input(Input::RuntimeDetected(
             provider,
             generation,
@@ -278,7 +276,7 @@ fn unsupported_integrations_are_not_checked() {
     // `integration_banner::tests::the_offer_shows_while_the_plugin_is_missing_and_its_agent_found`
     // and `app::tests::settings_row_shows_status_and_button`).
     let c = fixtures::connect(&mut core);
-    for agent in [Agent::Claude, Agent::Codex] {
+    for agent in Agent::ALL {
         let refused = change(&mut core, c, agent, IntegrationAction::Install);
         assert_eq!(fixtures::failure(&refused), "integration_unsupported");
     }
@@ -656,4 +654,117 @@ fn a_forwarder_the_check_could_not_refresh_is_told_until_a_change_ends() {
         plugin_status(&mut core, a, WireProvider::Codex).auto_update,
         None
     );
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn antigravity_hook_job_installs_checks_and_removes_in_host_home() {
+    let home = tempfile::tempdir().unwrap();
+    let mut core = fixtures::core(home.path());
+    core.provider_root_override = Some(home.path().to_owned());
+    core.input(Input::LoginEnvCaptured(Ok(())));
+    let (generation, _, _) = core.take_runtime_detection().unwrap();
+    core.input(Input::RuntimeDetected(
+        Provider::Antigravity,
+        generation,
+        Ok(ResolvedRuntime {
+            provider: Provider::Antigravity,
+            executable: "/auto/agy".into(),
+            source: RuntimeSource::Path,
+            version: "1.5.22".into(),
+        }),
+    ));
+    let c = fixtures::connect(&mut core);
+    let file = home.path().join(".gemini/config/hooks.json");
+    for (task, expected) in [
+        (Task::Check, false),
+        (Task::Install, true),
+        (Task::Remove, false),
+    ] {
+        if task == Task::Remove {
+            // A user who uninstalled agy can still remove its global hooks.
+            core.runtime_results[2] = None;
+        }
+        if task != Task::Check {
+            changed(
+                &mut core,
+                c,
+                Agent::Antigravity,
+                if expected {
+                    IntegrationAction::Install
+                } else {
+                    IntegrationAction::Remove
+                },
+            );
+        }
+        let jobs = core.take_integration_jobs();
+        assert_eq!(jobs.len(), 1);
+        let job = &jobs[0];
+        assert_eq!(job.task, task);
+        assert_eq!(job.antigravity_hooks.as_ref(), Some(&file));
+        let result = job.run(&crate::integrations::Process);
+        core.input(Input::HookHealth(
+            job.agent,
+            crate::integrations::HookHealth::read(&job.user_dir, job.agent),
+        ));
+        core.input(result);
+        let status = plugin_status(&mut core, c, WireProvider::Antigravity);
+        assert!(!status.busy);
+        assert_eq!(
+            status.state,
+            if expected {
+                meerkat_protocol::view::IntegrationState::Installed
+            } else {
+                meerkat_protocol::view::IntegrationState::Missing
+            }
+        );
+        if task != Task::Check {
+            assert_eq!(status.hook_forwarder, "current");
+            assert_eq!(outcome(&mut core, c), (ManagementJobState::Succeeded, None));
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_forwarder_repair_does_not_reinstall_or_trust_the_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = codex_checked(
+        dir.path(),
+        Status::Installed {
+            trusted: Some(false),
+        },
+    );
+    let c = fixtures::connect(&mut core);
+    let before = plugin_status(&mut core, c, WireProvider::Codex);
+    assert!(before.can_test_forwarder);
+    changed(
+        &mut core,
+        c,
+        Agent::Codex,
+        IntegrationAction::RepairForwarder,
+    );
+    let job = core.take_integration_jobs().pop().unwrap();
+    assert_eq!(job.task, Task::RepairForwarder);
+    let result = job.run(&crate::integrations::Process);
+    core.input(Input::HookHealth(
+        job.agent,
+        crate::integrations::HookHealth::read(&job.user_dir, job.agent),
+    ));
+    core.input(result);
+    assert_eq!(outcome(&mut core, c), (ManagementJobState::Succeeded, None));
+    for provider in [
+        WireProvider::Codex,
+        WireProvider::Claude,
+        WireProvider::Antigravity,
+    ] {
+        assert_eq!(
+            plugin_status(&mut core, c, provider).hook_forwarder,
+            "current"
+        );
+    }
+    let after = plugin_status(&mut core, c, WireProvider::Codex);
+    assert_eq!(after.state, before.state);
+    assert_eq!(after.trusted, Some(false));
+    assert!(!job.codex_home.join("config.toml").exists());
 }

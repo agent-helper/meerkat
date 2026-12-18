@@ -116,6 +116,37 @@ Host、desktop 与 iOS 需配套使用支持应用协议 revision 3 的构建。
 
 备份时先停止 Host，再复制整个实例目录，包括数据库、`host-id`、`remote/` 和 Host 保存的 Antigravity 会话。Claude、Codex 等 Agent 自己的历史位于各自的数据目录，完整备份需另行包含这些目录。
 
+### Hook 诊断和 Antigravity 接入
+
+Windows 主机可在 Agent 卡片中「测试连接」或「修复转发器」。测试只检查共享的 `meerkat-hook.exe` 到本机 Named Pipe 的往返，不触发模型请求，也不算作实际 Agent 事件。修复只更新转发器，不改插件的信任记录。每个 Agent 在 Host 内存中保留最近五条事件的时间和类型，重启后只保留最后上报时间。
+
+Codex CLI 0.179.0 在 Windows 使用 PowerShell 执行 Hook。曾安装旧 CMD 版本时，在设置页移除 Codex 接入，再安装并信任，重开会话后检查最近事件。仅修复转发器不会更新已缓存的命令。
+
+桌面端在「设置 → 主机 → Agent 运行环境」选择「检测运行环境与 Hook」，可更新所选主机的接入状态、转发器版本状态和最近上报时间。时间按桌面端本地时区显示。已安装但暂无上报时，可以先在对应 Agent 里启动一次会话再重新检测。
+Antigravity 卡片的安装、修复与移除作用于该主机当前用户的全局 `~/.gemini/config/hooks.json`，只管理 `meerkat-link` 条目。移除不会删除与其他 Agent 共用的转发器。
+
+在 Windows 或 macOS 上，使用与目标 Host 同一版本和配置目录的 CLI。以下示例从项目根目录运行，使用项目级配置，支持已有的其他 Hook。
+
+```bash
+meerkat-host hooks install-antigravity --hooks-file .agents/hooks.json
+meerkat-host hooks status --hooks-file .agents/hooks.json
+meerkat-host hooks remove-antigravity --hooks-file .agents/hooks.json
+```
+
+仅在需要时执行卸载。安装写入本机转发器的绝对路径，不要将生成的配置提交到共享仓库。
+隔离实例在 `hooks` 后添加 `--config-dir <目录>`。安装和卸载只改动 `meerkat-link` 条目，
+遇到同名但内容不同的条目或无效 JSON 会停止。已有文件会按 JSON 重新排版。
+安装后在 Antigravity 的 `/hooks` 中确认已加载。上报会话开始、提交消息与停止事件，
+不会代替用户审批。支持 `rootConversationId` 的版本可以区分子会话。
+
+`hooks status` 默认检查 `~/.gemini/config/hooks.json`，也可用上面的参数指定项目文件。
+Claude 和 Codex 的插件信息来自当前 PATH 中的 CLI，Codex 信任信息来自 CODEX_HOME 或默认配置。
+插件状态与实例分开检查，插件已启用不代表事件已送达这个实例。每个 Agent 的
+`last_received_unix` 是本机最近一次收到有效上报的 Unix 秒数，未记录时为 null。
+记录只使用配置目录下 `hook-health` 空文件的修改时间，不保存输入内容，重启后仍保留。
+Windows 的转发器由三个客户端共用，macOS 上 Claude 直接连接 socket。
+更新已有插件时，需重新安装以刷新缓存，并在 Codex 中核对新增子 Agent 事件的信任状态。
+
 ## 开发
 
 debug 构建（desktop 与本 CLI）不带 `--config-dir` 时使用独立的开发树 `Meerkat Dev`：它是一个隔离实例，
@@ -131,6 +162,7 @@ release 与 `host` profile 构建使用正式树，行为不变。
 开发时两个终端各跑一个，各看各的日志：
 
 ```bash
+cargo build-host                         # 更新转发器后执行。Windows 默认 cargo run 开发启动时也会补建缺失的 Hook
 cargo run -p meerkat-host-cli -- serve   # 终端 1：前台 Host，debug 构建的日志写 stderr
 cargo run                                # 终端 2：desktop
 ```

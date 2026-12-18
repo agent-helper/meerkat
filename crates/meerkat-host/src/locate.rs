@@ -133,7 +133,7 @@ pub fn hook_location(request: &LinkRequest, sys: &dyn System) -> Option<Location
         return Some(Location::Unknown);
     }
     match request.provider {
-        Provider::Antigravity => None,
+        Provider::Antigravity => Some(Location::Unknown),
         Provider::Claude => Some(Location::Terminal),
         Provider::Codex => match codex_parent_of(request.parent_pid, sys) {
             CodexParent::Exec => None,

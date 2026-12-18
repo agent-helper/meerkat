@@ -24,6 +24,7 @@ pub(crate) fn integration_runtime(
     let index = match agent {
         Agent::Codex => 0,
         Agent::Claude => 1,
+        Agent::Antigravity => 2,
     };
     match &results[index] {
         Some(Ok(found)) => Some(found.executable.clone()),

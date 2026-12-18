@@ -1796,8 +1796,9 @@ mod project_tests {
         let mut first = session("first", "/project");
         let mut second = session("second", "/project");
         let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(5);
-        first.summary.updated = at + std::time::Duration::from_nanos(2);
-        second.summary.updated = at + std::time::Duration::from_nanos(1);
+        // Windows SystemTime rounds sub-100 ns differences away.
+        first.summary.updated = at + std::time::Duration::from_micros(2);
+        second.summary.updated = at + std::time::Duration::from_micros(1);
         catalog.publish(
             vec![first.clone(), second.clone(), hidden.clone()],
             false,
@@ -1817,7 +1818,7 @@ mod project_tests {
             )
             .unwrap();
 
-        second.summary.updated = at + std::time::Duration::from_nanos(3);
+        second.summary.updated = at + std::time::Duration::from_micros(3);
         hidden.summary.title = "Hidden change".into();
         catalog.publish(vec![second, first, hidden], false, None);
         while let Ok(change) = updates.try_recv() {

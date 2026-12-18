@@ -15,6 +15,18 @@ BUF="${BUF:-$(command -v buf || echo "$HOME/go/bin/buf")}"
 # Rust (protox + prost-build, no protoc).
 cargo run -q --manifest-path "$ROOT/Cargo.toml" -p meerkat-protocol-gen -- "$RUST_OUT"
 
+# A prebuilt generator (e.g. a Docker launcher on Windows) must match the pinned version.
+if [ -n "${PROTOC_GEN_SWIFT:-}" ]; then
+  VERSION="$(sed -n 's/.*swift-protobuf\.git", exact: "\([^"]*\)".*/\1/p' "$KIT/Package.swift" | head -n 1)"
+  if [ -z "$VERSION" ] || [ "$("$PROTOC_GEN_SWIFT" --version | tr -d '\r')" != "protoc-gen-swift $VERSION" ]; then
+    echo "error: expected protoc-gen-swift $VERSION" >&2
+    exit 1
+  fi
+  TEMPLATE="$(sed "s|local: .*|local: $PROTOC_GEN_SWIFT|" "$ROOT/proto/buf.gen.swift.yaml")"
+  (cd "$ROOT/proto" && "$BUF" generate --template "$TEMPLATE" --output "$SWIFT_OUT" .)
+  exit
+fi
+
 # Swift: build protoc-gen-swift from the exact swift-protobuf version pinned in MeerkatKit.
 if [ -d "$ROOT/tools/apple-iroh/Artifacts/Iroh.xcframework" ]; then
   (cd "$KIT" && swift package resolve >/dev/null)

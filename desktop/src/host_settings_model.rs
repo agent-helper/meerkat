@@ -108,6 +108,45 @@ pub(crate) fn remove_note(locale: Locale, name: &str) -> String {
         _ => format!("只从这台电脑移除；{name} 上的配对记录不受影响。"),
     }
 }
+/// A point-in-time reading from the selected Host. No timers or local path lookups.
+pub(crate) fn hook_details(
+    status: &meerkat_protocol::view::IntegrationStatus,
+    locale: Locale,
+) -> (String, bool) {
+    use meerkat_presentation::time;
+    use std::time::{Duration, UNIX_EPOCH};
+    let (transport, problem) = match status.hook_forwarder.as_str() {
+        "direct" => (locale.text("Direct socket", "直接连接"), false),
+        "current" => (locale.text("Forwarder up to date", "转发器已是最新"), false),
+        "missing" => (locale.text("Forwarder missing", "缺少转发器"), true),
+        "outdated" => (locale.text("Forwarder outdated", "转发器需要更新"), true),
+        "source unavailable" => (
+            locale.text("Bundled forwarder unavailable", "随包转发器不可用"),
+            true,
+        ),
+        "unreadable" => (locale.text("Cannot read forwarder", "无法读取转发器"), true),
+        _ => (locale.text("Forwarder not checked", "转发器未检查"), false),
+    };
+    let received = status
+        .last_hook_unix
+        .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)))
+        .map(|t| {
+            let offset = time::utc_offset();
+            let clock =
+                (status.last_hook_unix.unwrap_or_default() as i64 + offset).rem_euclid(86400);
+            format!(
+                "{} {:02}:{:02}:{:02}",
+                time::local_date(t, offset),
+                clock / 3600,
+                clock / 60 % 60,
+                clock % 60
+            )
+        })
+        .unwrap_or_else(|| locale.text("No reports yet", "暂无上报").to_owned());
+    let last = locale.text("Last report", "最近上报");
+    (format!("{transport}  ·  {last}  {received}"), problem)
+}
+
 pub(crate) fn integration_notice(state: &State, provider: Provider) -> Option<String> {
     use meerkat_protocol::view::{IntegrationAction, IntegrationState, ManagementJobState};
     let locale = state.locale();
@@ -122,6 +161,21 @@ pub(crate) fn integration_notice(state: &State, provider: Provider) -> Option<St
     let error = job.error.as_ref().map(|error| error.message.clone());
     let succeeded = job.state == ManagementJobState::Succeeded;
     let text = match (provider, job.action, installed.map(|status| status.trusted)) {
+        (_, IntegrationAction::TestForwarder, _) if succeeded => locale.text(
+            "The shared forwarder reached this Host. Agent events are shown separately.",
+            "共享转发器已连通此主机。实际 Agent 上报请查看最近事件。",
+        ),
+        (_, IntegrationAction::RepairForwarder, _) if succeeded => {
+            locale.text("Shared forwarder repaired.", "共享转发器已修复。")
+        }
+        (Provider::Antigravity, IntegrationAction::Install, Some(_)) if succeeded => locale.text(
+            "Configured. Check /hooks in Antigravity to confirm it loaded.",
+            "已配置。在 Antigravity 中执行 /hooks 可确认是否已加载。",
+        ),
+        (Provider::Antigravity, IntegrationAction::Remove, None) if succeeded => locale.text(
+            "Removed Meerkat from the global hooks file.",
+            "已从全局 Hook 配置中移除 Meerkat。",
+        ),
         (Provider::Claude, IntegrationAction::Install, Some(_)) if succeeded => locale.text(
             "Installed. Run /reload-plugins in Claude Code sessions that are already open.",
             "已安装。已打开的 Claude Code 会话需执行 /reload-plugins 才能接入。",

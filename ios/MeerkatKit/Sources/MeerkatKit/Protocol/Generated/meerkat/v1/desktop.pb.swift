@@ -571,6 +571,8 @@ nonisolated enum Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf.Enum, Swift.
   case install // = 1
   case trust // = 2
   case remove // = 3
+  case testForwarder // = 4
+  case repairForwarder // = 5
   case UNRECOGNIZED(Int)
 
   init() {
@@ -583,6 +585,8 @@ nonisolated enum Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf.Enum, Swift.
     case 1: self = .install
     case 2: self = .trust
     case 3: self = .remove
+    case 4: self = .testForwarder
+    case 5: self = .repairForwarder
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -593,6 +597,8 @@ nonisolated enum Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf.Enum, Swift.
     case .install: return 1
     case .trust: return 2
     case .remove: return 3
+    case .testForwarder: return 4
+    case .repairForwarder: return 5
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -603,6 +609,8 @@ nonisolated enum Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf.Enum, Swift.
     .install,
     .trust,
     .remove,
+    .testForwarder,
+    .repairForwarder,
   ]
 
 }
@@ -4852,6 +4860,28 @@ nonisolated struct Meerkat_V1_DesktopIntegrationStatus: Sendable {
   /// Clears the value of `autoUpdate`. Subsequent reads from it will return its default value.
   mutating func clearAutoUpdate() {self._autoUpdate = nil}
 
+  /// Last valid report received by this Host (Unix seconds). Absent if unseen.
+  var lastHookUnix: UInt64 {
+    get {_lastHookUnix ?? 0}
+    set {_lastHookUnix = newValue}
+  }
+  /// Returns true if `lastHookUnix` has been explicitly set.
+  var hasLastHookUnix: Bool {self._lastHookUnix != nil}
+  /// Clears the value of `lastHookUnix`. Subsequent reads from it will return its default value.
+  mutating func clearLastHookUnix() {self._lastHookUnix = nil}
+
+  /// direct, current, outdated, missing, unreadable or source unavailable.
+  /// Empty for older Hosts or before the check completes.
+  var hookForwarder: String = String()
+
+  /// Distinguishes disabled plugins from missing ones.
+  var disabled: Bool = false
+
+  /// Newest first, up to five reports since the Host started. No payloads.
+  var recentHooks: [Meerkat_V1_DesktopHookReceipt] = []
+
+  var canTestForwarder: Bool = false
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -4859,6 +4889,21 @@ nonisolated struct Meerkat_V1_DesktopIntegrationStatus: Sendable {
   fileprivate var _trusted: Bool? = nil
   fileprivate var _error: Meerkat_V1_Failure? = nil
   fileprivate var _autoUpdate: Meerkat_V1_DesktopIntegrationAutoUpdate? = nil
+  fileprivate var _lastHookUnix: UInt64? = nil
+}
+
+nonisolated struct Meerkat_V1_DesktopHookReceipt: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var receivedUnix: UInt64 = 0
+
+  var event: String = String()
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
 }
 
 nonisolated struct Meerkat_V1_DesktopIntegrationStillOutdated: Sendable {
@@ -7831,7 +7876,7 @@ nonisolated extension Meerkat_V1_DesktopLoginEnvironmentState: SwiftProtobuf._Pr
 }
 
 nonisolated extension Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DESKTOP_INTEGRATION_ACTION_UNSPECIFIED\0\u{1}DESKTOP_INTEGRATION_ACTION_INSTALL\0\u{1}DESKTOP_INTEGRATION_ACTION_TRUST\0\u{1}DESKTOP_INTEGRATION_ACTION_REMOVE\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DESKTOP_INTEGRATION_ACTION_UNSPECIFIED\0\u{1}DESKTOP_INTEGRATION_ACTION_INSTALL\0\u{1}DESKTOP_INTEGRATION_ACTION_TRUST\0\u{1}DESKTOP_INTEGRATION_ACTION_REMOVE\0\u{1}DESKTOP_INTEGRATION_ACTION_TEST_FORWARDER\0\u{1}DESKTOP_INTEGRATION_ACTION_REPAIR_FORWARDER\0")
 }
 
 nonisolated extension Meerkat_V1_DesktopIntegrationState: SwiftProtobuf._ProtoNameProviding {
@@ -14378,7 +14423,7 @@ nonisolated extension Meerkat_V1_DesktopReadIntegrationJob: SwiftProtobuf.Messag
 
 nonisolated extension Meerkat_V1_DesktopIntegrationStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DesktopIntegrationStatus"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}supported\0\u{1}revision\0\u{1}state\0\u{1}trusted\0\u{1}busy\0\u{1}error\0\u{3}auto_update\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}supported\0\u{1}revision\0\u{1}state\0\u{1}trusted\0\u{1}busy\0\u{1}error\0\u{3}auto_update\0\u{3}last_hook_unix\0\u{3}hook_forwarder\0\u{1}disabled\0\u{3}recent_hooks\0\u{3}can_test_forwarder\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14394,6 +14439,11 @@ nonisolated extension Meerkat_V1_DesktopIntegrationStatus: SwiftProtobuf.Message
       case 6: try { try decoder.decodeSingularBoolField(value: &self.busy) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._error) }()
       case 8: try { try decoder.decodeSingularMessageField(value: &self._autoUpdate) }()
+      case 9: try { try decoder.decodeSingularUInt64Field(value: &self._lastHookUnix) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.hookForwarder) }()
+      case 11: try { try decoder.decodeSingularBoolField(value: &self.disabled) }()
+      case 12: try { try decoder.decodeRepeatedMessageField(value: &self.recentHooks) }()
+      case 13: try { try decoder.decodeSingularBoolField(value: &self.canTestForwarder) }()
       default: break
       }
     }
@@ -14428,6 +14478,21 @@ nonisolated extension Meerkat_V1_DesktopIntegrationStatus: SwiftProtobuf.Message
     try { if let v = self._autoUpdate {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     } }()
+    try { if let v = self._lastHookUnix {
+      try visitor.visitSingularUInt64Field(value: v, fieldNumber: 9)
+    } }()
+    if !self.hookForwarder.isEmpty {
+      try visitor.visitSingularStringField(value: self.hookForwarder, fieldNumber: 10)
+    }
+    if self.disabled != false {
+      try visitor.visitSingularBoolField(value: self.disabled, fieldNumber: 11)
+    }
+    if !self.recentHooks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.recentHooks, fieldNumber: 12)
+    }
+    if self.canTestForwarder != false {
+      try visitor.visitSingularBoolField(value: self.canTestForwarder, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14440,6 +14505,46 @@ nonisolated extension Meerkat_V1_DesktopIntegrationStatus: SwiftProtobuf.Message
     if lhs.busy != rhs.busy {return false}
     if lhs._error != rhs._error {return false}
     if lhs._autoUpdate != rhs._autoUpdate {return false}
+    if lhs._lastHookUnix != rhs._lastHookUnix {return false}
+    if lhs.hookForwarder != rhs.hookForwarder {return false}
+    if lhs.disabled != rhs.disabled {return false}
+    if lhs.recentHooks != rhs.recentHooks {return false}
+    if lhs.canTestForwarder != rhs.canTestForwarder {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopHookReceipt: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopHookReceipt"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}received_unix\0\u{1}event\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.receivedUnix) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.event) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.receivedUnix != 0 {
+      try visitor.visitSingularUInt64Field(value: self.receivedUnix, fieldNumber: 1)
+    }
+    if !self.event.isEmpty {
+      try visitor.visitSingularStringField(value: self.event, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopHookReceipt, rhs: Meerkat_V1_DesktopHookReceipt) -> Bool {
+    if lhs.receivedUnix != rhs.receivedUnix {return false}
+    if lhs.event != rhs.event {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

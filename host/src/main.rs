@@ -60,7 +60,33 @@ impl From<PairRole> for meerkat_protocol::view::DeviceRole {
 }
 
 #[derive(Subcommand)]
+enum HookAction {
+    /// Show plugin, forwarder and last receipt information.
+    Status {
+        #[arg(long)]
+        hooks_file: Option<PathBuf>,
+    },
+    /// Add Meerkat to an Antigravity hooks.json without replacing other hooks.
+    InstallAntigravity {
+        #[arg(long)]
+        hooks_file: PathBuf,
+    },
+    /// Remove only Meerkat's unmodified Antigravity entry.
+    RemoveAntigravity {
+        #[arg(long)]
+        hooks_file: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 enum Command {
+    /// Inspect reporting plugins or manage the Antigravity entry in a hooks.json file.
+    Hooks {
+        #[command(flatten)]
+        instance: Instance,
+        #[command(subcommand)]
+        action: HookAction,
+    },
     /// Run the Host in the foreground until SIGINT/SIGTERM (what the service runs).
     Serve {
         #[command(flatten)]
@@ -243,7 +269,35 @@ fn main() -> ExitCode {
     }
 }
 
+// Only cargo run from this checkout may prepare a missing debug sibling.
+// Packaged Hosts, isolated verification and service launches never invoke Cargo.
+#[cfg(all(windows, debug_assertions))]
+fn prepare_dev_hook() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    if exe.with_file_name("meerkat-hook.exe").exists()
+        || std::env::var_os("CARGO_MANIFEST_DIR").as_deref() != Some(manifest.as_os_str())
+        || !manifest.join("src/bin/meerkat-hook.rs").is_file()
+        || exe.parent().and_then(|d| d.file_name()) != Some(std::ffi::OsStr::new("debug"))
+    {
+        return;
+    }
+    let result = std::process::Command::new(env!("CARGO"))
+        .current_dir(manifest)
+        .args(["build", "-p", "meerkat-host-cli", "--bin", "meerkat-hook"])
+        .status();
+    if !result.is_ok_and(|s| s.success()) {
+        eprintln!("Cannot prepare meerkat-hook.exe. Run cargo build-host in the workspace.");
+    }
+}
+
 fn serve(instance: Instance, no_login_env: bool, supervised: bool) -> ExitCode {
+    #[cfg(all(windows, debug_assertions))]
+    if !supervised && !no_login_env && instance.config_dir.is_none() {
+        prepare_dev_hook();
+    }
     let options = ServeOptions {
         config_dir: instance.config_dir,
         login_env: !no_login_env,
@@ -339,6 +393,27 @@ fn manage(command: Command) -> Result<ExitCode, CommandError> {
                     if !trusted_directories::remove(&config, &path)? {
                         return Err(CommandError::Untrusted(path));
                     }
+                }
+            }
+        }
+        Command::Hooks { instance, action } => {
+            use meerkat_host::integrations::{configure_antigravity, hook_health};
+            let dir = spec(&instance)?.config_dir;
+            match action {
+                HookAction::Status { hooks_file } => {
+                    let home = dirs::home_dir()
+                        .ok_or_else(|| CommandError::Hooks("Home directory unavailable".into()))?;
+                    let codex = std::env::var_os("CODEX_HOME")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| home.join(".codex"));
+                    let file = hooks_file.unwrap_or_else(|| home.join(".gemini/config/hooks.json"));
+                    println!("{}", hook_health(&dir, &file, &codex));
+                }
+                HookAction::InstallAntigravity { hooks_file } => {
+                    configure_antigravity(&dir, &hooks_file, true).map_err(CommandError::Hooks)?
+                }
+                HookAction::RemoveAntigravity { hooks_file } => {
+                    configure_antigravity(&dir, &hooks_file, false).map_err(CommandError::Hooks)?
                 }
             }
         }

@@ -309,7 +309,7 @@ pub fn forward(
     }
     let pipe = open(&pipe_name(socket))?;
     let target = match provider {
-        Provider::Antigravity => return Err(io::ErrorKind::Unsupported.into()),
+        Provider::Antigravity => "/v1/antigravity",
         Provider::Claude => "/v1/claude",
         Provider::Codex => "/v1/codex",
     };

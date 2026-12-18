@@ -1,0 +1,2 @@
+[alias]
+build-host = "build -p meerkat-host-cli --bins"

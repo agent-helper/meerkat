@@ -949,6 +949,8 @@ enum DesktopIntegrationAction {
   DESKTOP_INTEGRATION_ACTION_INSTALL = 1;
   DESKTOP_INTEGRATION_ACTION_TRUST = 2;
   DESKTOP_INTEGRATION_ACTION_REMOVE = 3;
+  DESKTOP_INTEGRATION_ACTION_TEST_FORWARDER = 4;
+  DESKTOP_INTEGRATION_ACTION_REPAIR_FORWARDER = 5;
 }
 
 // Owner + epoch; expected_revision is the provider's IntegrationStatus revision.
@@ -985,6 +987,21 @@ message DesktopIntegrationStatus {
   // an outdated plugin, or the hook forwarder a check refreshes. No client job reports it.
   // Absent when none happened since a change of this plugin was last asked or ended.
   DesktopIntegrationAutoUpdate auto_update = 8;
+  // Last valid report received by this Host (Unix seconds). Absent if unseen.
+  optional uint64 last_hook_unix = 9;
+  // direct, current, outdated, missing, unreadable or source unavailable.
+  // Empty for older Hosts or before the check completes.
+  string hook_forwarder = 10;
+  // Distinguishes disabled plugins from missing ones.
+  bool disabled = 11;
+  // Newest first, up to five reports since the Host started. No payloads.
+  repeated DesktopHookReceipt recent_hooks = 12;
+  bool can_test_forwarder = 13;
+}
+
+message DesktopHookReceipt {
+  uint64 received_unix = 1;
+  string event = 2;
 }
 
 message DesktopIntegrationStillOutdated {}

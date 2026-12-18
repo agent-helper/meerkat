@@ -180,3 +180,155 @@ fn a_second_serve_of_the_instance_refuses_to_run() {
     assert!(request_stop(&paths.key).unwrap());
     assert_eq!(wait_exit(&mut first, STOP_WITHIN).code(), Some(0));
 }
+
+#[test]
+fn actual_forwarder_reaches_isolated_host_and_reports_health() {
+    use std::io::Write;
+    let env = Sandbox::new();
+    let hooks = env.root.join("hooks.json");
+    let config = env.config.to_str().unwrap();
+    let action = |name: &str| {
+        let mut cmd = Command::new(EXE);
+        cmd.args([
+            "hooks",
+            "--config-dir",
+            config,
+            name,
+            "--hooks-file",
+            hooks.to_str().unwrap(),
+        ]);
+        cmd.env("CODEX_HOME", env.root.join(".codex"))
+            .env("HOME", &env.root)
+            .env("TMPDIR", &env.root);
+        let output = cmd
+            .env("PATH", &env.root)
+            .env("CLAUDE_CONFIG_DIR", env.root.join("claude"))
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    action("install-antigravity");
+    struct Guard(Child);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let mut host = Guard(env.serve());
+    wait_serving(&env.paths());
+    let forwarder = env.config.join("bin/meerkat-hook.exe");
+    let probe = || {
+        Command::new(&forwarder)
+            .arg("--test-forwarder")
+            .env_remove("MEERKAT_LINK_SOCKET")
+            .status()
+            .unwrap()
+            .success()
+    };
+    let start = Instant::now();
+    while !probe() {
+        assert!(start.elapsed() < WAIT, "Host did not acknowledge the probe");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let marker = env.config.join("hook-health/codex");
+    assert!(!marker.exists());
+    // Codex runs commandWindows with PowerShell. An inline cmd.exe conditional fails.
+    let hooks: serde_json::Value = serde_json::from_str(include_str!(
+        "../../integrations/codex/meerkat-link/hooks/hooks.json"
+    ))
+    .unwrap();
+    let script = hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"]
+        .as_str()
+        .unwrap();
+    let appdata = env.root.join("roaming profile");
+    let bin = appdata.join("Meerkat/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::copy(&forwarder, bin.join("meerkat-hook.exe")).unwrap();
+    let mut shell = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("APPDATA", appdata)
+        .env("MEERKAT_LINK_SOCKET", env.config.join("link.sock"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    shell
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"hook_event_name":"SessionStart","session_id":"powershell"}"#)
+        .unwrap();
+    let output = shell.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let start = Instant::now();
+    while !marker.exists() {
+        assert!(start.elapsed() < WAIT, "PowerShell did not forward stdin");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_file(&marker).unwrap();
+    for (name, body) in [
+        (
+            "antigravity",
+            serde_json::json!({"hookEventName":"Stop","conversationId":"a","fullyIdle":true,"terminationReason":"NO_TOOL_CALL"}),
+        ),
+        (
+            "codex",
+            serde_json::json!({"hook_event_name":"PostToolUse","session_id":"b","tool_response":"x".repeat(1100000)}),
+        ),
+        (
+            "claude",
+            serde_json::json!({"interactive":true,"hook":{"session_id":"c","hook_event_name":"PostToolUse"}}),
+        ),
+    ] {
+        let marker = env.config.join("hook-health").join(name);
+        let start = Instant::now();
+        loop {
+            let mut child = Command::new(&forwarder)
+                .arg(name)
+                .env_remove("MEERKAT_LINK_SOCKET")
+                .env("HOME", &env.root)
+                .env("TMPDIR", &env.root)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(body.to_string().as_bytes())
+                .unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert!(
+                output.status.success() && output.stdout.is_empty() && output.stderr.is_empty()
+            );
+            if marker.exists() {
+                break;
+            }
+            assert!(start.elapsed() < WAIT, "Missing event for {name}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let report: serde_json::Value = serde_json::from_slice(&action("status")).unwrap();
+    assert_eq!(report["forwarder"]["state"], "current");
+    assert_eq!(report["antigravity"]["installation"], "configured");
+    for agent in ["claude", "codex", "antigravity"] {
+        assert!(report[agent]["last_received_unix"].is_number());
+    }
+    action("remove-antigravity");
+    assert!(request_stop(&env.paths().key).unwrap());
+    assert!(wait_exit(&mut host.0, STOP_WITHIN).success());
+    assert!(!probe());
+}

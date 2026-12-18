@@ -937,7 +937,7 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                     if detecting {
                         locale.text("Detecting", "检测中")
                     } else {
-                        locale.text("Detect runtimes", "检测运行环境")
+                        locale.text("Check runtimes and hooks", "检测运行环境与 Hook")
                     },
                     online && !detecting,
                     DesktopAction::DetectRuntimes,
@@ -1135,11 +1135,12 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
         {
             runtime = runtime.child(div().text_xs().text_color(cx.theme().danger).child(problem));
         }
-        if let Some(status) = state
-            .integration_status(provider)
-            .filter(|status| status.supported && matches!(result, Some(Ok(_))))
-        {
+        if let Some(status) = state.integration_status(provider).filter(|status| {
+            status.supported && (provider == Provider::Antigravity || matches!(result, Some(Ok(_))))
+        }) {
             let busy = state.integration_busy(provider);
+            let (details, problem) = crate::host_settings_model::hook_details(status, locale);
+            let agy = provider == Provider::Antigravity;
             let waiting =
                 status.state == IntegrationState::Installed && status.trusted == Some(false);
             let installed = matches!(
@@ -1148,7 +1149,17 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
             );
             let text = match status.state {
                 _ if busy => locale.text("Working", "正在处理"),
+                _ if status.disabled => locale.text("Disabled", "已停用"),
                 _ if waiting => locale.text("Waiting for trust", "待信任"),
+                IntegrationState::Installed if agy => locale.text("Configured", "已配置"),
+                IntegrationState::Installed
+                    if provider == Provider::Codex && status.trusted == Some(true) =>
+                {
+                    locale.text("Trusted", "已信任")
+                }
+                IntegrationState::Installed if provider == Provider::Codex => {
+                    locale.text("Trust unknown", "信任状态未知")
+                }
                 IntegrationState::Installed => locale.text("Installed", "已安装"),
                 IntegrationState::Outdated => locale.text("Update needed", "需要更新"),
                 IntegrationState::Unknown(_) => locale.text("Checking", "正在检查"),
@@ -1156,7 +1167,7 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                 _ => locale.text("Not installed", "未安装"),
             };
             let integration_label = runtime_detail(
-                format!("{} · {text}", locale.text("Meerkat link", "Meerkat 接入")),
+                format!("{} · {text}", locale.text("Hook health", "Hook 诊断")),
                 cx,
             );
             let mut buttons = div().flex().flex_wrap().gap_2();
@@ -1168,9 +1179,16 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                 if waiting {
                     actions.push((locale.text("Trust", "信任"), IntegrationAction::Trust));
                 }
-                if !installed || (provider == Provider::Claude && !waiting) {
+                if !installed
+                    || (provider == Provider::Claude && !waiting)
+                    || (agy && problem && !status.can_test_forwarder)
+                {
                     actions.push((
-                        if installed {
+                        if status.disabled && provider == Provider::Claude {
+                            locale.text("Enable", "启用")
+                        } else if agy && installed {
+                            locale.text("Repair", "修复")
+                        } else if installed {
                             locale.text("Update", "更新")
                         } else if provider == Provider::Codex {
                             locale.text("Install and trust", "安装并信任")
@@ -1180,7 +1198,20 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                         IntegrationAction::Install,
                     ));
                 }
-                if installed {
+                if status.can_test_forwarder && installed {
+                    if problem {
+                        actions.push((
+                            locale.text("Repair forwarder", "修复转发器"),
+                            IntegrationAction::RepairForwarder,
+                        ));
+                    } else if status.hook_forwarder == "current" {
+                        actions.push((
+                            locale.text("Test connection", "测试连接"),
+                            IntegrationAction::TestForwarder,
+                        ));
+                    }
+                }
+                if installed || status.disabled {
                     actions.push((locale.text("Remove", "移除"), IntegrationAction::Remove));
                 }
             }
@@ -1188,7 +1219,15 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                 buttons = buttons.child(action_button(
                     format!("{title}-{label}"),
                     label,
-                    online && !busy,
+                    online
+                        && !busy
+                        && !detecting
+                        && (matches!(
+                            action,
+                            IntegrationAction::Remove
+                                | IntegrationAction::TestForwarder
+                                | IntegrationAction::RepairForwarder
+                        ) || matches!(result, Some(Ok(_)))),
                     DesktopAction::ChangeIntegration(provider, action),
                     cx,
                 ));
@@ -1202,9 +1241,48 @@ fn runtimes(view: &Conversation, local: bool, cx: &mut Context<Conversation>) ->
                     .border_t_1()
                     .border_color(cx.theme().border)
                     .pt_3()
+                    .flex_wrap()
                     .child(integration_label)
                     .child(buttons),
             );
+            if agy {
+                runtime = runtime.child(runtime_detail(
+                    locale.text(
+                        "Global on this Host · ~/.gemini/config/hooks.json",
+                        "该主机全局配置 · ~/.gemini/config/hooks.json",
+                    ),
+                    cx,
+                ));
+            }
+            if !status.hook_forwarder.is_empty() {
+                let detail = runtime_detail(details, cx);
+                runtime = runtime.child(if problem && installed {
+                    detail.text_color(cx.theme().danger)
+                } else {
+                    detail
+                });
+            }
+            if !status.recent_hooks.is_empty() {
+                let mut history = div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(runtime_detail(locale.text("Recent events", "最近事件"), cx));
+                let offset = meerkat_presentation::time::utc_offset();
+                for (at, name) in &status.recent_hooks {
+                    let sec = ((*at % 86400) as i64 + offset).rem_euclid(86400);
+                    history = history.child(runtime_detail(
+                        format!(
+                            "{:02}:{:02}:{:02}  {name}",
+                            sec / 3600,
+                            sec / 60 % 60,
+                            sec % 60
+                        ),
+                        cx,
+                    ));
+                }
+                runtime = runtime.child(history);
+            }
             if let Some(error) = &status.error {
                 runtime = runtime.child(
                     div()

@@ -322,6 +322,11 @@ pub(crate) fn plugin(
         busy: false,
         error: None,
         auto_update: None,
+        disabled: false,
+        last_hook_unix: None,
+        recent_hooks: vec![],
+        can_test_forwarder: false,
+        hook_forwarder: String::new(),
     }
 }
 

@@ -1,9 +1,24 @@
 #!/bin/sh
-# Forwards one Codex hook event to Meerkat. Never prints, never blocks, always exits 0.
-sock="${MEERKAT_LINK_SOCKET:-$HOME/Library/Application Support/Meerkat/link.sock}"
+# Forward one report without changing the Agent's decision.
+provider=codex
+if [ "$1" = antigravity ]; then provider=antigravity; fi
+sock="${MEERKAT_LINK_SOCKET:-$(dirname "$0")/../link.sock}"
 if [ ! -S "$sock" ]; then cat >/dev/null; exit 0; fi
-curl --silent --max-time 1 --unix-socket "$sock" -X POST \
+# macOS ships Perl and JSON::PP. Keep tool results out of the local socket.
+# Preserve the original transport when Perl is not installed.
+compact() {
+  if [ ! -x /usr/bin/perl ]; then cat; return; fi
+  /usr/bin/perl -MJSON::PP -0777 -e '
+    my $event = decode_json(<>);
+    delete @$event{qw(tool_response lastUserInput transcriptPath)};
+    if (exists $event->{tool_input} && length(encode_json($event->{tool_input})) > 16384) {
+      $event->{tool_input} = { truncated => JSON::PP::true };
+    }
+    print encode_json($event);
+  ' 2>/dev/null
+}
+compact | curl --silent --max-time 1 --unix-socket "$sock" -X POST \
   -H "Content-Type: application/json" \
   -H "X-Meerkat-Parent: $PPID" \
-  --data-binary @- "http://meerkat/v1/codex" >/dev/null 2>&1
+  --data-binary @- "http://meerkat/v1/$provider" >/dev/null 2>&1
 exit 0

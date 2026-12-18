@@ -38,6 +38,13 @@ async function locate($: EngineInterface): Promise<Where> {
 function shape(name: string, e: object): Record<string, unknown> {
   const hook: Record<string, unknown> = { ...e }
   hook.hook_event_name ??= name
+  // Failed tools and MCP results can include private output. Only the lifecycle
+  // and the question text are needed by the Host.
+  if (name === 'Elicitation' || name === 'ElicitationResult' || name === 'PostToolUseFailure') {
+    const { session_id, cwd, agent_id } = hook
+    return { hook_event_name: name, session_id, cwd, agent_id,
+      ...(name === 'Elicitation' ? { message: hook.message } : {}) }
+  }
   delete hook.tool_response
   const input = hook.tool_input
   if (input !== undefined && JSON.stringify(input).length > MAX_TOOL_INPUT) {
@@ -126,6 +133,21 @@ export const register: Register = on => {
 
   on('classic.StopFailure', async ($, e, next) => {
     void report($, shape('StopFailure', e))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('classic.PostToolUseFailure', async ($, e, next) => {
+    void report($, shape('PostToolUseFailure', e))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('classic.Elicitation', async ($, e, next) => {
+    void report($, shape('Elicitation', e))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('classic.ElicitationResult', async ($, e, next) => {
+    void report($, shape('ElicitationResult', e))
     return next(e)
   }).catch(($, e, next) => next(e))
 

@@ -362,3 +362,46 @@ fn account_settings_page_requires_configured_cloud_origin() {
     };
     assert_eq!(state.settings_page(), expected);
 }
+
+#[test]
+fn antigravity_hook_actions_use_the_selected_hosts_status_revision() {
+    use meerkat_protocol::view::{IntegrationAction, IntegrationOperation, IntegrationState};
+    for action in [IntegrationAction::Install, IntegrationAction::Remove] {
+        let (mut state, _dir) = connected(Language::English, true);
+        let provider = Provider::Antigravity;
+        let mut status = plugin(
+            provider,
+            if action == IntegrationAction::Install {
+                IntegrationState::Missing
+            } else {
+                IntegrationState::Installed
+            },
+            None,
+            42,
+        );
+        status.hook_forwarder = "missing".into();
+        deliver(
+            &mut state,
+            global(GlobalResource::Integrations),
+            integrations(vec![status]),
+        );
+        let (summary, problem) = crate::host_settings_model::hook_details(
+            state.integration_status(provider).unwrap(),
+            state.locale(),
+        );
+        assert!(
+            problem && summary.contains("Forwarder missing") && summary.contains("No reports yet")
+        );
+        state.take_worker_commands();
+        state.apply(Action::ChangeIntegration(provider, action));
+        assert_eq!(
+            one(&mut state).operation,
+            ClientOperation::Integrations(IntegrationOperation::Change {
+                provider,
+                expected_revision: 42,
+                action
+            })
+        );
+        assert!(state.integration_busy(provider));
+    }
+}

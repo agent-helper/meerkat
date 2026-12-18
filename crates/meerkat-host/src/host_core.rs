@@ -228,9 +228,9 @@ fn daemon_wait(status: &codex_app_server::ThreadStatus) -> Option<crate::attenti
 }
 
 /// Per Agent ([`Agent::index`]), whether this platform has its reporting plugin. On
-/// Windows both report through `meerkat-hook.exe` (not verified there yet).
-pub(crate) fn integrations_supported() -> [bool; 2] {
-    [cfg!(any(target_os = "macos", windows)); 2]
+/// Windows all providers use the shared forwarder.
+pub(crate) fn integrations_supported() -> [bool; Agent::ALL.len()] {
+    [cfg!(any(target_os = "macos", windows)); Agent::ALL.len()]
 }
 
 // The Host's own uses; clients take it from `meerkat_presentation::paths`.
@@ -342,19 +342,19 @@ pub struct HostCore {
     /// Per-Agent platform support, indexed by Agent::index() (see
     /// [`integrations_supported`]).
     #[cfg(feature = "test-support")]
-    pub integrations_supported: [bool; 2],
+    pub integrations_supported: [bool; Agent::ALL.len()],
     #[cfg(not(feature = "test-support"))]
-    pub(crate) integrations_supported: [bool; 2],
+    pub(crate) integrations_supported: [bool; Agent::ALL.len()],
     /// What each Agent's reporting plugin is (see [`Agent::index`]); `None` until checked.
     #[cfg(feature = "test-support")]
-    pub integrations: [Option<Status>; 2],
+    pub integrations: [Option<Status>; Agent::ALL.len()],
     #[cfg(not(feature = "test-support"))]
-    pub(crate) integrations: [Option<Status>; 2],
+    pub(crate) integrations: [Option<Status>; Agent::ALL.len()],
     /// Agents with an install or removal running.
     #[cfg(feature = "test-support")]
-    pub integration_busy: [bool; 2],
+    pub integration_busy: [bool; Agent::ALL.len()],
     #[cfg(not(feature = "test-support"))]
-    pub(crate) integration_busy: [bool; 2],
+    pub(crate) integration_busy: [bool; Agent::ALL.len()],
     #[cfg(feature = "test-support")]
     pub integration_jobs: Vec<IntegrationJob>,
     #[cfg(not(feature = "test-support"))]
@@ -531,10 +531,12 @@ pub struct HostCore {
     /// The plugin install, trust or removal a protocol client asked for last.
     pub(crate) integration_job: Option<crate::application::IntegrationJobRecord>,
     /// Why each Agent's last install, trust or removal failed, by [`Agent::index`].
-    pub(crate) integration_errors: [Option<String>; 2],
+    pub(crate) integration_errors: [Option<String>; Agent::ALL.len()],
+    /// Last diagnostics from the background integration check.
+    pub(crate) hook_health: [crate::integrations::HookHealth; Agent::ALL.len()],
     /// What the Host's own last change of each Agent's plugin came to, by [`Agent::index`],
     /// until a change of it is asked or ends: no client job reports it.
-    pub(crate) integration_updates: [Option<crate::integrations::AutoUpdate>; 2],
+    pub(crate) integration_updates: [Option<crate::integrations::AutoUpdate>; Agent::ALL.len()],
 }
 
 impl HostCore {
@@ -632,8 +634,9 @@ impl HostCore {
             remote_requested: true,
             remote_commands: Vec::new(),
             integrations_supported: integrations_supported(),
-            integrations: [None, None],
-            integration_busy: [false, false],
+            integrations: Default::default(),
+            hook_health: Default::default(),
+            integration_busy: Default::default(),
             integration_jobs: Vec::new(),
             provider_root_override: None,
             documents,
@@ -1133,6 +1136,10 @@ impl HostCore {
                 let (provider, id) = &event.key;
                 let hook = &event.hook;
                 let name = hook["hook_event_name"].as_str().unwrap_or_default();
+                #[cfg(windows)]
+                if let Ok(at) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+                    self.hook_health[Agent::of(*provider).index()].record(name, at.as_secs());
+                }
                 // What a Codex session is about to use, and where, is kept for its thread on
                 // the shared daemon to be listed with (see `follow_daemon_waits`). Kept
                 // whoever runs it: on the daemon, hooks run in the daemon, for meerkat's
@@ -1140,14 +1147,14 @@ impl HostCore {
                 // after its first reports.
                 let asks = *provider == Provider::Codex
                     && matches!(name, "PreToolUse" | "PermissionRequest");
-                if asks {
+                if asks && hook["agent_id"].as_str().is_none() {
                     let asked = self.codex_asked.entry(event.key.clone()).or_default();
                     let tool = hook["tool_name"].as_str().unwrap_or_default();
                     asked.summary = approval_summary(tool, &hook["tool_input"]);
                     if event.location != Location::Unknown {
                         asked.location = Some(event.location.clone());
                     }
-                } else if name == "SessionEnd" {
+                } else if name == "SessionEnd" && hook["agent_id"].as_str().is_none() {
                     self.codex_asked.remove(&event.key);
                 }
                 // On the daemon its status says when the thread waits: no 6 s guess for an
@@ -1239,14 +1246,20 @@ impl HostCore {
                             self.settings_found();
                         }
                     }
-                    if let Some(agent) = Agent::of(provider)
-                        && self.integrations_supported[agent.index()]
-                        && let Ok(found) = &result
+                    let agent = Agent::of(provider);
+                    if self.integrations_supported[agent.index()]
+                        && !self.integration_busy[agent.index()]
+                        && (result.is_ok() || agent == Agent::Antigravity)
                     {
+                        // File-based hooks can be inspected and removed even after agy is gone.
+                        let runtime = result
+                            .as_ref()
+                            .map(|found| found.executable.clone())
+                            .unwrap_or_default();
                         self.integration_jobs.push(self.integration_job(
                             agent,
                             Task::Check,
-                            found.executable.clone(),
+                            runtime,
                         ));
                     }
                     self.runtime_results[index] = Some(result);
@@ -1264,6 +1277,18 @@ impl HostCore {
                 }
             }
             Input::RuntimeDetectionFinished => self.runtime_busy = false,
+            Input::ForwarderDone(agent, error) => self.finish_integration(agent, error),
+            Input::HookHealth(agent, health) => {
+                // The Windows forwarder is shared; a repair affects every card.
+                if cfg!(windows) {
+                    for slot in &mut self.hook_health {
+                        slot.forwarder = health.forwarder;
+                    }
+                }
+                let slot = &mut self.hook_health[agent.index()];
+                slot.received = slot.received.max(health.received);
+                slot.forwarder = health.forwarder;
+            }
             Input::IntegrationDone(agent, task, status, error) => {
                 let index = agent.index();
                 // What the Host did by itself shows until a change of the plugin is asked
@@ -1282,14 +1307,7 @@ impl HostCore {
                 }
                 // A check runs beside an install or removal without being one.
                 if task != Task::Check {
-                    self.integration_busy[index] = false;
-                    self.integration_errors[index] = error.clone();
-                    if let Some(job) = self.integration_job.as_mut()
-                        && job.agent == agent
-                        && job.done.is_none()
-                    {
-                        job.done = Some(error.clone());
-                    }
+                    self.finish_integration(agent, error);
                 }
                 // The plugin ships with Meerkat, and the user consented when installing it.
                 // Only a check updates it, so an update that did not take is not retried.
@@ -2221,9 +2239,25 @@ impl HostCore {
             task,
             runtime,
             user_dir: self.user_dir.clone(),
+            antigravity_hooks: self
+                .provider_root_override
+                .clone()
+                .or_else(dirs::home_dir)
+                .map(|home| home.join(".gemini/config/hooks.json")),
             codex_home: self
                 .provider_root(crate::runtime::Provider::Codex)
                 .unwrap_or_default(),
+        }
+    }
+    fn finish_integration(&mut self, agent: Agent, error: Option<String>) {
+        let index = agent.index();
+        self.integration_busy[index] = false;
+        self.integration_errors[index] = error.clone();
+        if let Some(job) = self.integration_job.as_mut()
+            && job.agent == agent
+            && job.done.is_none()
+        {
+            job.done = Some(error);
         }
     }
     pub(crate) fn queue_integration(&mut self, agent: Agent, task: Task) {
@@ -2231,7 +2265,11 @@ impl HostCore {
             return;
         }
         self.integration_updates[agent.index()] = None;
-        if let Some(runtime) = self.integration_runtime(agent) {
+        if let Some(runtime) = self.integration_runtime(agent).or_else(|| {
+            ((agent == Agent::Antigravity && task == Task::Remove)
+                || matches!(task, Task::TestForwarder | Task::RepairForwarder))
+            .then(PathBuf::new)
+        }) {
             self.integration_busy[agent.index()] = true;
             let job = self.integration_job(agent, task, runtime);
             self.integration_jobs.push(job);

@@ -994,3 +994,78 @@ fn claude_interrupt_of_a_subagent_settles_only_that_agent() {
     attention.hook(claude(named("Interrupt")), t(17));
     assert_eq!(attention.pending(), 0);
 }
+
+#[test]
+fn codex_parallel_approvals_settle_independently() {
+    let mut a = Attention::default();
+    let arm = |id: &str| {
+        codex(json!({"hook_event_name":"PermissionRequest","agent_id":id,"tool_name":"Bash"}))
+    };
+    let first = a.hook(arm("a"), t(1)).unwrap();
+    let second = a.hook(arm("b"), t(2)).unwrap();
+    a.hook(codex(named("PostToolUse")), t(3));
+    for timer in [first, second] {
+        a.due(&timer.key, timer.seq, t(10));
+    }
+    assert_eq!(a.pending(), 2);
+    a.hook(
+        codex(json!({"hook_event_name":"SubagentStop","agent_id":"a"})),
+        t(11),
+    );
+    assert_eq!(a.pending(), 1);
+    assert_eq!(
+        a.notifications()
+            .iter()
+            .find(|n| !n.done)
+            .unwrap()
+            .agent
+            .as_deref(),
+        Some("b")
+    );
+    a.hook(codex(named("SessionEnd")), t(12));
+    assert_eq!(a.pending(), 0);
+}
+
+#[test]
+fn claude_failed_tool_and_mcp_result_clear_waits() {
+    let mut a = Attention::default();
+    a.hook(claude(permission_prompt()), t(1));
+    assert_eq!(a.pending(), 1);
+    a.hook(claude(named("PostToolUseFailure")), t(2));
+    assert_eq!(a.pending(), 0);
+    a.hook(
+        claude(json!({"hook_event_name":"Elicitation","message":"Choose"})),
+        t(3),
+    );
+    assert_eq!(a.notifications()[0].summary, "Choose");
+    a.hook(claude(named("ElicitationResult")), t(4));
+    assert_eq!(a.pending(), 0);
+}
+
+#[test]
+fn windows_concurrent_agent_approval_burst_keeps_other_waits() {
+    let mut a = Attention::default();
+    let mut timers = Vec::new();
+    for i in 0..32 {
+        let id = format!("agent-{i}");
+        let request =
+            json!({"hook_event_name":"PermissionRequest","agent_id":id,"tool_name":"Bash"});
+        timers.push(a.hook(codex(request.clone()), t(1)).unwrap());
+        a.hook(claude(request), t(1));
+        a.hook(claude(json!({"hook_event_name":"Notification","notification_type":"permission_prompt","agent_id":id})),t(2));
+    }
+    for timer in timers.into_iter().rev() {
+        a.due(&timer.key, timer.seq, t(9));
+    }
+    assert_eq!(a.pending(), 64);
+    for i in (0..32).step_by(2) {
+        let stop = json!({"hook_event_name":"SubagentStop","agent_id":format!("agent-{i}")});
+        a.hook(claude(stop.clone()), t(10));
+        a.hook(codex(stop), t(10));
+    }
+    assert_eq!(a.pending(), 32);
+    a.hook(codex(named("SessionEnd")), t(11));
+    assert_eq!(a.pending(), 16);
+    a.hook(claude(named("SessionEnd")), t(12));
+    assert_eq!(a.pending(), 0);
+}

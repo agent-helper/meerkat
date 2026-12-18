@@ -105,6 +105,7 @@ fn read_request(
         if line.is_empty() {
             let provider = match (method, target) {
                 (Some("POST"), Some("/v1/claude")) => Provider::Claude,
+                (Some("POST"), Some("/v1/antigravity")) => Provider::Antigravity,
                 (Some("POST"), Some("/v1/codex")) => Provider::Codex,
                 _ => return Ok(Err(404)),
             };
@@ -148,6 +149,42 @@ fn parse(provider: Provider, body: &[u8], parent_pid: Option<u32>) -> Result<Lin
     let json: Value = serde_json::from_slice(body).map_err(|_| 400u16)?;
     let has_event = |hook: &Value| hook.get("hook_event_name").is_some_and(Value::is_string);
     match provider {
+        Provider::Antigravity => {
+            let id = json["conversationId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or(400u16)?;
+            let root = json["rootConversationId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id);
+            let error = json["error"].as_str().unwrap_or_default();
+            let name = match json["hookEventName"].as_str() {
+                Some("Stop") if json["fullyIdle"] == false => "StillRunning",
+                Some("Stop") if json["terminationReason"] == "USER_CANCELED" => "Interrupt",
+                Some("Stop") if !error.is_empty() || json["terminationReason"] == "ERROR" => {
+                    "StopFailure"
+                }
+                Some(name @ ("SessionStart" | "UserPromptSubmit" | "Stop")) => name,
+                _ => return Err(400),
+            };
+            let mut hook = serde_json::json!({
+                "hook_event_name": name,
+                "session_id": root,
+                "cwd": json["cwd"],
+                "error": error,
+                "last_assistant_message": json["terminationReason"]
+            });
+            if id != root {
+                hook["agent_id"] = id.into();
+            }
+            Ok(LinkRequest {
+                provider,
+                hook,
+                parent_pid: None,
+                interactive: None,
+            })
+        }
         Provider::Codex if has_event(&json) => Ok(LinkRequest {
             provider,
             hook: json,
@@ -360,4 +397,27 @@ mod tests {
             assert_eq!(pipe_name(Path::new(canonical)), pipe_name(Path::new(plain)));
         }
     }
+}
+
+#[test]
+fn antigravity_maps_root_and_terminal_events() {
+    let mut raw = serde_json::json!({"conversationId":"child","rootConversationId":"root","hookEventName":"Stop","terminationReason":"ERROR","error":"failed"});
+    let parse_hook = |raw: &Value| {
+        parse(
+            Provider::Antigravity,
+            &serde_json::to_vec(raw).unwrap(),
+            None,
+        )
+        .unwrap()
+        .hook
+    };
+    let hook = parse_hook(&raw);
+    assert_eq!(hook["session_id"], "root");
+    assert_eq!(hook["agent_id"], "child");
+    assert_eq!(hook["hook_event_name"], "StopFailure");
+    raw["terminationReason"] = "USER_CANCELED".into();
+    assert_eq!(parse_hook(&raw)["hook_event_name"], "Interrupt");
+    raw["fullyIdle"] = false.into();
+    assert_eq!(parse_hook(&raw)["hook_event_name"], "StillRunning");
+    assert!(parse(Provider::Antigravity, b"{}", None).is_err());
 }

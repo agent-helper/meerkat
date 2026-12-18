@@ -10,6 +10,9 @@ const PLUGIN_ID: &str = "meerkat-link@meerkat";
 /// its version, so a changed plugin reaches those who have it only under a new one; while
 /// in development it stays at 0.1.0 and a changed plugin is reinstalled by hand.
 pub const CLAUDE_VERSION: &str = "0.1.0";
+mod diagnostics;
+pub(crate) use diagnostics::HookHealth;
+pub use diagnostics::{configure_antigravity, health_name, hook_health};
 /// How much of a failed command's output is shown.
 const SUMMARY_LIMIT: usize = 400;
 
@@ -74,27 +77,35 @@ const CODEX_EVENTS: [&str; 12] = [
 pub enum Agent {
     Claude,
     Codex,
+    Antigravity,
 }
 impl Agent {
-    pub fn of(provider: crate::runtime::Provider) -> Option<Self> {
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Antigravity];
+    pub fn provider(self) -> crate::runtime::Provider {
+        use crate::runtime::Provider;
+        match self {
+            Self::Claude => Provider::Claude,
+            Self::Codex => Provider::Codex,
+            Self::Antigravity => Provider::Antigravity,
+        }
+    }
+    pub fn of(provider: crate::runtime::Provider) -> Self {
         match provider {
-            crate::runtime::Provider::Antigravity => None,
-            crate::runtime::Provider::Claude => Some(Self::Claude),
-            crate::runtime::Provider::Codex => Some(Self::Codex),
+            crate::runtime::Provider::Antigravity => Self::Antigravity,
+            crate::runtime::Provider::Claude => Self::Claude,
+            crate::runtime::Provider::Codex => Self::Codex,
         }
     }
     /// Position in the per-Agent arrays of `State`.
     pub fn index(self) -> usize {
-        match self {
-            Self::Claude => 0,
-            Self::Codex => 1,
-        }
+        self as usize
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Missing,
+    Disabled,
     /// `trusted` is `None` where the Agent has no trust step (Claude), or where Codex
     /// records hashes this Meerkat does not compute, so it cannot tell (see
     /// `codex_trust_state`).
@@ -174,12 +185,13 @@ impl Run for Process {
 
 pub fn install(agent: Agent, runtime: &Path, user_dir: &Path, run: &dyn Run) -> Result<(), String> {
     let (dir, files): (_, &[(&str, &str)]) = match agent {
+        Agent::Antigravity => return Err("Antigravity uses hooks.json".into()),
         Agent::Claude => ("claude", &CLAUDE_FILES),
         Agent::Codex => ("codex", &CODEX_FILES),
     };
     let dir = user_dir.join("integrations").join(dir);
     if uses_forwarder(agent) {
-        write_file(&forwarder(user_dir), &shipped_forwarder()?, 0o755)?;
+        refresh_forwarder(user_dir)?;
     }
     for (path, text) in files {
         write_file(&dir.join(path), text.as_bytes(), 0o644)?;
@@ -193,6 +205,7 @@ pub fn install(agent: Agent, runtime: &Path, user_dir: &Path, run: &dyn Run) -> 
     }
     let plugins = run.run(runtime, &["plugin", "list", "--json"])?;
     match (agent, plugin_enabled(agent, &plugins)?) {
+        (Agent::Antigravity, _) => unreachable!(),
         (_, Some(true)) => String::new(),
         (Agent::Claude, None) => run.run(runtime, &["plugin", "install", PLUGIN_ID])?,
         (Agent::Claude, Some(false)) => run.run(runtime, &["plugin", "enable", PLUGIN_ID])?,
@@ -213,6 +226,7 @@ pub fn uninstall(
     run: &dyn Run,
 ) -> Result<(), String> {
     match agent {
+        Agent::Antigravity => Err("Antigravity uses hooks.json".into()),
         Agent::Claude => {
             run.run(runtime, &["plugin", "uninstall", PLUGIN_ID])?;
             run.run(runtime, &["plugin", "marketplace", "remove", MARKETPLACE])?;
@@ -249,13 +263,15 @@ pub fn status(agent: Agent, runtime: &Path, codex_home: &Path, run: &dyn Run) ->
         }
         Ok(Some(true)) => Status::Installed {
             trusted: match agent {
+                Agent::Antigravity => None,
                 Agent::Claude => None,
                 // No config.toml yet: nothing is trusted.
                 Agent::Codex => std::fs::read_to_string(codex_home.join("config.toml"))
                     .map_or(Some(false), |config| codex_trust_state(&config)),
             },
         },
-        Ok(_) => Status::Missing,
+        Ok(Some(false)) => Status::Disabled,
+        Ok(None) => Status::Missing,
         Err(error) => Status::Unavailable(error),
     }
 }
@@ -265,6 +281,7 @@ pub fn status(agent: Agent, runtime: &Path, codex_home: &Path, run: &dyn Run) ->
 fn entries(agent: Agent, text: &str, field: &str) -> Result<Vec<serde_json::Value>, String> {
     let value: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
     let (list, cli) = match agent {
+        Agent::Antigravity => return Err("Antigravity uses hooks.json".into()),
         Agent::Claude => (value, "claude"),
         Agent::Codex => (value[field].clone(), "codex"),
     };
@@ -285,6 +302,7 @@ fn has_marketplace(agent: Agent, text: &str) -> Result<bool, String> {
 /// `{ "pluginId", "installed", "enabled", .. }` under `installed`.
 fn plugin_enabled(agent: Agent, text: &str) -> Result<Option<bool>, String> {
     let id = match agent {
+        Agent::Antigravity => return Err("Antigravity uses hooks.json".into()),
         Agent::Claude => "id",
         Agent::Codex => "pluginId",
     };
@@ -823,6 +841,8 @@ pub enum Task {
     /// Trusts the installed Codex plugin's hooks; Claude has no such step.
     Trust,
     Remove,
+    TestForwarder,
+    RepairForwarder,
     Check,
     /// Brings an outdated Claude plugin up to this Meerkat's, as Install does. Queued by
     /// the check that found it, not by the user.
@@ -837,14 +857,47 @@ pub struct IntegrationJob {
     pub runtime: PathBuf,
     pub user_dir: PathBuf,
     pub codex_home: PathBuf,
+    pub antigravity_hooks: Option<PathBuf>,
 }
 impl IntegrationJob {
     /// The result as the input that reports it: the status afterwards, and why the
     /// change failed if it did.
     pub(crate) fn run(&self, run: &dyn Run) -> Input {
+        if matches!(self.task, Task::TestForwarder | Task::RepairForwarder) {
+            let result = if self.task == Task::RepairForwarder {
+                refresh_forwarder(&self.user_dir)
+            } else {
+                diagnostics::probe(&self.user_dir)
+            };
+            return Input::ForwarderDone(self.agent, result.err());
+        }
+        if self.agent == Agent::Antigravity {
+            let Some(path) = self.antigravity_hooks.as_deref() else {
+                let e = "Cannot locate Antigravity hooks.json".to_owned();
+                return Input::IntegrationDone(
+                    self.agent,
+                    self.task,
+                    Status::Unavailable(e.clone()),
+                    Some(e),
+                );
+            };
+            let result = match self.task {
+                Task::Install | Task::Remove => {
+                    configure_antigravity(&self.user_dir, path, self.task == Task::Install)
+                }
+                Task::Check => Ok(()),
+                _ => Err("Unsupported Antigravity action".into()),
+            };
+            return Input::IntegrationDone(
+                self.agent,
+                self.task,
+                diagnostics::antigravity_status(&self.user_dir, path),
+                result.err(),
+            );
+        }
         let trust = || match self.agent {
             Agent::Codex => trust_codex(&self.codex_home.join("config.toml")),
-            Agent::Claude => Ok(()),
+            Agent::Claude | Agent::Antigravity => Ok(()),
         };
         let changed = match self.task {
             Task::Install | Task::Update => {
@@ -853,6 +906,7 @@ impl IntegrationJob {
             Task::Trust => trust(),
             Task::Remove => uninstall(self.agent, &self.runtime, &self.codex_home, run),
             Task::Check => Ok(()),
+            Task::TestForwarder | Task::RepairForwarder => unreachable!(),
         };
         // A change that failed half way may have left the plugin in or out, so the
         // status is read either way.
@@ -871,6 +925,8 @@ impl IntegrationJob {
 
 /// Puts this Meerkat's forwarder where the plugins run it, unless it is already there.
 fn refresh_forwarder(user_dir: &Path) -> Result<(), String> {
+    static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = WRITER.lock().unwrap_or_else(|e| e.into_inner());
     let path = forwarder(user_dir);
     let shipped = shipped_forwarder()?;
     if std::fs::read(&path).is_ok_and(|on_disk| on_disk == shipped) {
@@ -882,7 +938,7 @@ fn refresh_forwarder(user_dir: &Path) -> Result<(), String> {
 /// Whether `agent`'s plugin reports through the forwarder: Codex's hooks everywhere, and
 /// on Windows Claude's too, whose `$.http.fetch` cannot reach a named pipe.
 fn uses_forwarder(agent: Agent) -> bool {
-    agent == Agent::Codex || cfg!(windows)
+    agent != Agent::Claude || cfg!(windows)
 }
 
 fn forwarder(user_dir: &Path) -> PathBuf {
@@ -904,7 +960,14 @@ fn shipped_forwarder() -> Result<Vec<u8>, String> {
 #[cfg(windows)]
 fn shipped_forwarder() -> Result<Vec<u8>, String> {
     let source = forwarder_source()?;
-    std::fs::read(&source).map_err(|e| format!("Cannot read {}: {e}", source.display()))
+    std::fs::read(&source).map_err(|e| {
+        let hint = if cfg!(debug_assertions) && e.kind() == std::io::ErrorKind::NotFound {
+            " Run cargo build-host in the workspace."
+        } else {
+            ""
+        };
+        format!("Cannot read {}: {e}{hint}", source.display())
+    })
 }
 
 #[cfg(all(windows, not(test)))]
@@ -1116,7 +1179,7 @@ mod tests {
         assert_eq!(status_of(Ok(list(true, "99.0.0"))), installed, "newer");
         assert_eq!(status_of(Ok(plugin(true))), installed, "no version");
         assert_eq!(status_of(Ok(list(true, "0.0.9"))), Status::Outdated);
-        assert_eq!(status_of(Ok(list(false, "0.0.9"))), Status::Missing);
+        assert_eq!(status_of(Ok(list(false, "0.0.9"))), Status::Disabled);
         assert_eq!(
             status_of(Ok(r#"[{"id":"other@market","enabled":true}]"#.into())),
             Status::Missing
@@ -1156,13 +1219,15 @@ mod tests {
              trusted_hash = \"sha256:{event}\"\n"
         )
     }
-    const EVENTS: [&str; 8] = [
+    const EVENTS: [&str; 10] = [
         "pre_tool_use",
         "permission_request",
         "post_tool_use",
         "session_start",
         "session_end",
         "user_prompt_submit",
+        "subagent_start",
+        "subagent_stop",
         "stop",
         "interrupt",
     ];
@@ -1181,9 +1246,9 @@ mod tests {
         [hooks.state.\"/Users/me/project/.codex/hooks.json:post_tool_use:0:0\"]\n\
         trusted_hash = \"sha256:c43b\"\n\n[tui]\nalternate_screen = \"never\"\n";
 
-    /// What Codex 0.163.0 wrote for the hooks.json shipped now, when the user chose Trust
+    /// Codex 0.163.0 trust vectors plus independently computed subagent hashes for Trust
     /// all (the user's config.toml, 2026-10-18), in the order it wrote them.
-    const CODEX_VECTORS: [(&str, &str); 8] = [
+    const CODEX_VECTORS: [(&str, &str); 10] = [
         (
             "pre_tool_use",
             "451bee016f319038e2a33f3490f15adf0917242860dd9e0064a9e3b55172f4c2",
@@ -1207,6 +1272,14 @@ mod tests {
         (
             "user_prompt_submit",
             "f0f0874a800453186526e9482fafa693a022386e1954a596fafcdf26d08051bb",
+        ),
+        (
+            "subagent_start",
+            "f971bfabd92d59dabed1562173a0a7730de16da6f069869bfc211c02ef27dc7b",
+        ),
+        (
+            "subagent_stop",
+            "0fb468d1bdcb8d7c07ead0dc764651f8eed4a77c3d9ac4c7e951a743c655c075",
         ),
         (
             "stop",
@@ -1401,7 +1474,7 @@ mod tests {
                 "interrupt:0:0\"]\nenabled = false\n",
             );
         assert_eq!(codex_trust_state(&recorded), Some(false));
-        let interrupt = CODEX_VECTORS[7].1;
+        let interrupt = CODEX_VECTORS[9].1;
         let expected = recorded.replace(
             "interrupt:0:0\"]\nenabled = false\n",
             &format!("interrupt:0:0\"]\ntrusted_hash = \"sha256:{interrupt}\"\nenabled = false\n"),
@@ -1424,7 +1497,7 @@ mod tests {
             "",
         );
         let done = trusted(&without_stop, &codex_trust()).unwrap().unwrap();
-        let stop = CODEX_VECTORS[6].1;
+        let stop = CODEX_VECTORS[8].1;
         assert!(done.contains(&format!("sha256:{interrupt}")));
         assert!(done.ends_with(&format!(
             "\n\n[hooks.state.\"meerkat-link@meerkat:hooks/hooks.json:stop:0:0\"]\n\
@@ -1497,6 +1570,7 @@ mod tests {
             task,
             runtime: CODEX.into(),
             user_dir: user_dir.path().into(),
+            antigravity_hooks: None,
             codex_home: codex_home.path().into(),
         };
         let trusted = Status::Installed {
@@ -1521,7 +1595,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&config).unwrap(), appended(""));
 
         // Trust alone fills what is missing: no command but the status.
-        let partial: String = CODEX_VECTORS[..7]
+        let partial: String = CODEX_VECTORS[..9]
             .iter()
             .map(|(event, hash)| codex_wrote(event, hash))
             .collect();
@@ -1638,18 +1712,18 @@ mod tests {
                 "SessionEnd",
                 "SessionStart",
                 "Stop",
+                "SubagentStart",
+                "SubagentStop",
                 "UserPromptSubmit"
             ]
         );
         // Codex trusts each hook by the hash of its definition, of the command it runs on
-        // its platform: this must never change.
+        // its platform. Codex CLI 0.179 on Windows runs this through PowerShell.
         let handler = serde_json::json!({
             "type": "command",
             "command": "f=\"$HOME/Library/Application Support/Meerkat/bin/meerkat-hook\"; \
                         [ -x \"$f\" ] && exec \"$f\"; cat >/dev/null; exit 0",
-            "commandWindows": "if exist \"%APPDATA%\\Meerkat\\bin\\meerkat-hook.exe\" \
-                               (\"%APPDATA%\\Meerkat\\bin\\meerkat-hook.exe\" codex) \
-                               else (more >nul)",
+            "commandWindows": "$f=\"$env:APPDATA\\Meerkat\\bin\\meerkat-hook.exe\"; if (Test-Path -LiteralPath $f) { & $f codex } else { [Console]::In.ReadToEnd() | Out-Null }; exit 0",
             "timeout": 3
         });
         for groups in hooks.values() {
@@ -1842,6 +1916,7 @@ mod tests {
                 task: Task::Check,
                 runtime: runtime.into(),
                 user_dir: user_dir.path().into(),
+                antigravity_hooks: None,
                 codex_home: user_dir.path().into(),
             };
             let done = job.run(&fake);
@@ -1895,7 +1970,7 @@ mod tests {
         std::fs::write(&config, UNTRUSTED_CONFIG).unwrap();
         assert_eq!(status_of(Ok(codex_plugin(true))), waiting);
         // Trusted in part: a hook added later, or one trusted on its own.
-        let some: String = EVENTS[..7].iter().map(|event| trust(event)).collect();
+        let some: String = EVENTS[..9].iter().map(|event| trust(event)).collect();
         std::fs::write(&config, format!("{UNTRUSTED_CONFIG}{some}")).unwrap();
         assert_eq!(status_of(Ok(codex_plugin(true))), waiting);
         // A hook turned off in /hooks has a table but no trusted hash.
@@ -1908,7 +1983,7 @@ mod tests {
         let unknown = Status::Installed { trusted: None };
         std::fs::write(&config, trusted_config()).unwrap();
         assert_eq!(status_of(Ok(codex_plugin(true))), unknown);
-        let stale = codex_trusted_config().replace(CODEX_VECTORS[6].1, "0000");
+        let stale = codex_trusted_config().replace(CODEX_VECTORS[8].1, "0000");
         std::fs::write(&config, &stale).unwrap();
         assert_eq!(status_of(Ok(codex_plugin(true))), unknown);
         std::fs::write(&config, codex_trusted_config()).unwrap();
@@ -1917,7 +1992,7 @@ mod tests {
         };
         assert_eq!(status_of(Ok(codex_plugin(true))), trusted);
         // One hook left out, with or without the others' hashes matching: waiting.
-        let partial: String = CODEX_VECTORS[..7]
+        let partial: String = CODEX_VECTORS[..9]
             .iter()
             .map(|(event, hash)| codex_wrote(event, hash))
             .collect();
@@ -1937,7 +2012,7 @@ mod tests {
         std::fs::write(&config, off).unwrap();
         assert_eq!(status_of(Ok(codex_plugin(true))), trusted);
 
-        assert_eq!(status_of(Ok(codex_plugin(false))), Status::Missing);
+        assert_eq!(status_of(Ok(codex_plugin(false))), Status::Disabled);
         assert_eq!(status_of(Ok(CODEX_NO_PLUGINS.into())), Status::Missing);
         assert!(matches!(status_of(Ok("[]".into())), Status::Unavailable(_)));
         assert_eq!(
@@ -1954,6 +2029,7 @@ mod tests {
             task,
             runtime: CLAUDE.into(),
             user_dir: dir.path().into(),
+            antigravity_hooks: None,
             codex_home: dir.path().into(),
         };
         let fake = Fake::new(vec![

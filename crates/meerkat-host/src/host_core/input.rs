@@ -64,6 +64,8 @@ pub enum Input {
     /// An install, removal or check of this kind ended with the plugin in this status,
     /// and with this summary if it failed on the way.
     IntegrationDone(Agent, Task, Status, Option<String>),
+    ForwarderDone(Agent, Option<String>),
+    HookHealth(Agent, crate::integrations::HookHealth),
     /// What the remote thread reports (payloads are never logged).
     Remote(RemoteEvent),
     /// Whether an authenticated phone is connected: it watches the session list too.

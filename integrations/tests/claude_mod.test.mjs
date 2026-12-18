@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 let instance = 0
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const settle = async () => { for (let i = 0; i < 4; i++) await tick() }
-const CLASSIC = ['PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PostToolUse', 'PermissionDenied', 'UserPromptSubmit', 'SubagentStop', 'SessionEnd']
+const CLASSIC = ['PostToolUseFailure', 'Elicitation', 'ElicitationResult', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PostToolUse', 'PermissionDenied', 'UserPromptSubmit', 'SubagentStop', 'SessionEnd']
 
 // The mod as Claude Code runs it: a session that has started, its reports recorded.
 async function harness(env = {}, fetch, run) {
@@ -143,4 +143,18 @@ test('on Windows a report waits for the one before, and a failed one stops none'
   release()
   await settle()
   assert.deepEqual(order, ['start PermissionRequest', 'end PermissionRequest', 'start Notification', 'start Stop', 'end Stop'])
+})
+
+test('MCP answers and failed tool output stay inside Claude', async () => {
+  const h = await harness()
+  for (const name of ['Elicitation', 'ElicitationResult', 'PostToolUseFailure']) {
+    await h.fire('classic.' + name, {
+      session_id: 's', agent_id: 'a', cwd: '/work', message: 'Choose',
+      content: { answer: 'private' }, error: 'private', tool_input: 'private',
+    })
+    assert.deepEqual(h.requests.at(-1).body.hook, {
+      hook_event_name: name, session_id: 's', agent_id: 'a', cwd: '/work',
+      ...(name === 'Elicitation' ? { message: 'Choose' } : {}),
+    })
+  }
 })

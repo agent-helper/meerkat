@@ -36,6 +36,8 @@ impl From<StopError> for CommandError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
+    #[error("hooks: {0}")]
+    Hooks(String),
     #[error("cannot sign Host ownership claim: {0}")]
     Claim(&'static str),
     #[error("GitHub update failed: {0}")]
