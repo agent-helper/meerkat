@@ -941,6 +941,70 @@ fn workspace_git_copy_exports_selected_files_and_continues_after_one_target_fail
 }
 
 #[test]
+fn workspace_git_copy_supports_remote_to_local_direction() {
+    use crate::state::workspace_git::Action as GitAction;
+    use meerkat::project_workspaces::Binding;
+    use meerkat_protocol::view::{WorkspaceOperation as Git, WorkspaceReply};
+
+    let (mut state, _directory) = two_hosts(vec![]);
+    let remote_source = Binding::new(remote(), "remote-project", "/studio/repo");
+    let local_target = Binding::new(local(), "local-project", "/desktop/repo");
+    let files = vec!["remote.txt".to_owned()];
+    state.apply(Action::WorkspaceGit(GitAction::Copy {
+        workspace: 18,
+        source: remote_source,
+        files: files.clone(),
+        targets: vec![local_target.clone()],
+    }));
+    let remote_export = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Git::Diff {
+            project_id: "remote-project".into(),
+            paths: files,
+        },
+    );
+    let base = "b".repeat(40);
+    let patch = vec![1, 2, 3];
+    answer_on(
+        &mut state,
+        &remote(),
+        remote_export,
+        ClientReplyPayload::Workspace(Box::new(WorkspaceReply::Patch {
+            base: base.clone(),
+            patch: patch.clone(),
+        })),
+    );
+    let local_apply = only_workspace_git_request(
+        &mut state,
+        local(),
+        Git::Apply {
+            project_id: "local-project".into(),
+            base,
+            patch,
+        },
+    );
+    answer_on(
+        &mut state,
+        &local(),
+        local_apply,
+        ClientReplyPayload::Workspace(Box::new(WorkspaceReply::Message("Applied".into()))),
+    );
+    only_workspace_git_request(
+        &mut state,
+        local(),
+        Git::Status {
+            project_id: "local-project".into(),
+        },
+    );
+    assert!(state.workspace_git.log[&18].iter().any(|entry| {
+        !entry.is_error
+            && entry.text.contains(local_target.path())
+            && entry.text.contains("Applied")
+    }));
+}
+
+#[test]
 fn workspace_git_incompatible_host_reports_the_folder_error_in_the_picker() {
     use super::workspace_git::Action as GitAction;
     use meerkat_protocol::view::{OperationFailure, WorkspaceOperation, WorkspaceReply};

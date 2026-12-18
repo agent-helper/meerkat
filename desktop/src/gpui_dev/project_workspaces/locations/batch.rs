@@ -73,7 +73,7 @@ fn open(
         .into_iter()
         .filter_map(|host| {
             let id = host.id?;
-            if view.state.hosts.local_id() == Some(&id) || !view.state.workspace_online(&id) {
+            if !view.state.workspace_online(&id) {
                 return None;
             }
             let slot = view.state.hosts.slot(&id)?;

@@ -379,14 +379,14 @@ impl State {
                 targets,
                 files,
             } => {
-                let Some(local) = self.hosts.local_id().cloned() else {
+                let Ok(source_host) = HostId::new(source.key().0) else {
                     return;
                 };
-                if local.as_str() != source.key().0 || targets.is_empty() || files.is_empty() {
+                if !self.workspace_owner(&source_host) || targets.is_empty() || files.is_empty() {
                     return;
                 }
                 self.queue_workspace_git(
-                    local,
+                    source_host,
                     Op::Diff {
                         project_id: source.key().1.into(),
                         paths: files,

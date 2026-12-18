@@ -230,20 +230,16 @@ pub(super) fn row(
                 })),
         );
     }
-    if view.state.hosts.local_id() == Some(&host) {
-        let source = binding.clone();
-        tools = tools.child(
-            icon_button(
-                format!("{id}/copy"),
-                IconName::Copy,
-                locale.text("Copy local Diff", "复制本地 Diff"),
-            )
-            .disabled(!online || busy || status.is_none_or(|s| s.files.is_empty()))
-            .on_click(
-                cx.listener(move |v, _, w, c| copy_dialog(v, workspace, project, &source, w, c)),
-            ),
-        );
-    }
+    let source = binding.clone();
+    tools = tools.child(
+        icon_button(
+            format!("{id}/copy"),
+            IconName::Copy,
+            locale.text("Copy Diff to Host", "复制 Diff 到其他主机"),
+        )
+        .disabled(!owner_access || busy || status.is_none_or(|s| s.files.is_empty()))
+        .on_click(cx.listener(move |v, _, w, c| copy_dialog(v, workspace, project, &source, w, c))),
+    );
     let owner = cx.weak_entity();
     let location = binding.clone();
     tools = tools.child(
@@ -354,8 +350,7 @@ fn clone_dialog(
         .filter_map(|host| {
             let id = host.id?;
             let slot = view.state.hosts.slot(&id)?;
-            let eligible = view.state.hosts.local_id() != Some(&id)
-                && view.state.workspace_online(&id)
+            let eligible = view.state.workspace_online(&id)
                 && slot.client.welcome.role == meerkat_protocol::view::DeviceRole::Owner;
             eligible.then_some((id, host.name))
         })
@@ -487,8 +482,8 @@ fn clone_dialog(
             }
         } else {
             body = body.child(locale.text(
-                "Connect to a remote Host as an owner first.",
-                "请先以所有者身份连接远程主机。",
+                "Connect to a Host as an owner first.",
+                "请先以所有者身份连接主机。",
             ));
         }
         let folder_value = folder.read(cx).value();
@@ -713,6 +708,11 @@ fn copy_dialog(
             .collect::<Vec<_>>(),
     );
     let names = host_names(&view.state);
+    let source_label = format!(
+        "{} · {}",
+        host_label(&names, source),
+        plain_path(source.path())
+    );
     let targets = p
         .bindings()
         .iter()
@@ -948,19 +948,19 @@ fn copy_dialog(
                     }),
             );
         dialog
-            .title(locale.text("Copy local Diff", "复制本地 Diff"))
+            .title(locale.text("Copy Diff", "复制 Diff"))
             .width(px(500.))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(plain_path(source.path()))
+                    .child(source_label.clone())
                     .child(picker)
                     .when(targets.is_empty(), |d| {
                         d.child(locale.text(
-                            "Link a connected remote location first.",
-                            "请先关联已连接的远程位置。",
+                            "Link another connected Host location first.",
+                            "请先关联另一个已连接的主机位置。",
                         ))
                     })
                     .child(files_header)
