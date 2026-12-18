@@ -1,6 +1,7 @@
 //! Workspace management and the sidebar controls for the saved workspace catalog.
 pub(super) mod browser;
 mod locations;
+mod summary;
 use super::{Conversation, DesktopAction, settings, topbar};
 use crate::state::{SettingsPage, State};
 use gpui_kit::{
@@ -404,88 +405,98 @@ pub(super) fn render_settings(view: &Conversation, id: u64, cx: &mut Context<Con
         )
         .child(settings::section(
             locale.text("Projects", "项目"),
-            vec![
-                settings::row()
-                    .child(if workspace.projects().is_empty() {
-                        locale
-                            .text(
-                                "Add your first project and link its Host directories.",
-                                "添加第一个项目，关联它在各主机上的目录。",
-                            )
-                            .to_owned()
-                    } else {
-                        workspace_summary(workspace, locale)
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when(!workspace.projects().is_empty(), |bar| {
-                                bar.child(
-                                    Button::new("workspace-refresh-all")
-                                        .small()
-                                        .ghost()
-                                        .icon(IconName::RefreshCw)
-                                        .disabled(!has_online_locations)
-                                        .tooltip(
-                                            locale
-                                                .text("Refresh all locations", "刷新全部位置状态"),
-                                        )
-                                        .accessibility_label(
-                                            locale
-                                                .text("Refresh all locations", "刷新全部位置状态"),
-                                        )
-                                        .on_click(cx.listener(move |view, _, window, cx| {
-                                            view.dispatch(
-                                                DesktopAction::WorkspaceGit(
-                                                    crate::state::workspace_git::Action::RefreshAll(
-                                                        id,
-                                                    ),
-                                                ),
-                                                window,
-                                                cx,
-                                            );
-                                        })),
+            {
+                let mut rows = vec![
+                    settings::row()
+                        .child(if workspace.projects().is_empty() {
+                            locale
+                                .text(
+                                    "Add your first project and link its Host directories.",
+                                    "添加第一个项目，关联它在各主机上的目录。",
                                 )
+                                .to_owned()
+                        } else {
+                            workspace_summary(workspace, locale)
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .when(!workspace.projects().is_empty(), |bar| {
+                                    bar.child(
+                                        Button::new("workspace-refresh-all")
+                                            .small()
+                                            .ghost()
+                                            .icon(IconName::RefreshCw)
+                                            .disabled(!has_online_locations)
+                                            .tooltip(locale.text(
+                                                "Refresh all locations",
+                                                "刷新全部位置状态",
+                                            ))
+                                            .accessibility_label(locale.text(
+                                                "Refresh all locations",
+                                                "刷新全部位置状态",
+                                            ))
+                                            .on_click(cx.listener(move |view, _, window, cx| {
+                                                view.dispatch(
+                                                    DesktopAction::WorkspaceGit(
+                                                        crate::state::workspace_git::Action::RefreshAll(
+                                                            id,
+                                                        ),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("workspace-fetch-all")
+                                            .small()
+                                            .ghost()
+                                            .icon(IconName::Download)
+                                            .disabled(!has_fetchable_locations)
+                                            .tooltip(locale.text(
+                                                "Fetch all locations",
+                                                "全部获取更新",
+                                            ))
+                                            .accessibility_label(locale.text(
+                                                "Fetch all locations",
+                                                "全部获取更新",
+                                            ))
+                                            .on_click(cx.listener(move |view, _, window, cx| {
+                                                view.dispatch(
+                                                    DesktopAction::WorkspaceGit(
+                                                        crate::state::workspace_git::Action::FetchAll(
+                                                            id,
+                                                        ),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                            })),
+                                    )
+                                })
+                                .child(locations::batch::button(view, id, cx))
                                 .child(
-                                    Button::new("workspace-fetch-all")
-                                        .small()
-                                        .ghost()
-                                        .icon(IconName::Download)
-                                        .disabled(!has_fetchable_locations)
-                                        .tooltip(locale.text("Fetch all locations", "全部获取更新"))
-                                        .accessibility_label(
-                                            locale.text("Fetch all locations", "全部获取更新"),
-                                        )
-                                        .on_click(cx.listener(move |view, _, window, cx| {
-                                            view.dispatch(
-                                                DesktopAction::WorkspaceGit(
-                                                    crate::state::workspace_git::Action::FetchAll(
-                                                        id,
-                                                    ),
-                                                ),
-                                                window,
-                                                cx,
-                                            );
-                                        })),
-                                )
-                            })
-                            .child(locations::batch::button(view, id, cx))
-                            .child(
-                                edit_button(
-                                    "add-workspace-project",
-                                    locale.text("Add project", "添加项目"),
-                                    Target::Project {
-                                        workspace: id,
-                                        project: None,
-                                    },
-                                    cx,
-                                )
-                                .primary(),
-                            ),
-                    ),
-            ],
+                                    edit_button(
+                                        "add-workspace-project",
+                                        locale.text("Add project", "添加项目"),
+                                        Target::Project {
+                                            workspace: id,
+                                            project: None,
+                                        },
+                                        cx,
+                                    )
+                                    .primary(),
+                                ),
+                        ),
+                ];
+                if let Some(overview) = summary::overview_row(&view.state, workspace, locale, cx) {
+                    rows.push(overview);
+                }
+                rows
+            },
             cx,
         ));
 
@@ -736,11 +747,13 @@ fn project_heading(
     }
     let name = project.name().to_owned();
     let label = locale.text("Rename project", "重命名项目");
+    let alignment = summary::project_alignment_badge(&view.state, project, locale, cx);
     heading
         .flex()
         .items_center()
-        .gap_1()
+        .gap_2()
         .child(div().min_w_0().truncate().child(name.clone()))
+        .children(alignment)
         .child(
             Button::new(SharedString::from(format!("rename-workspace-project/{id}")))
                 .xsmall()

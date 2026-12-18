@@ -76,14 +76,18 @@ pub(super) fn row(
         } else {
             format!("{} {}", s.files.len(), locale.text("changes", "项改动"))
         };
-        let branch = if s.branch.is_empty() {
-            "HEAD"
+        let detached = s.branch.is_empty();
+        let branch = if detached {
+            locale.text("HEAD (detached)", "游离 HEAD")
         } else {
             &s.branch
         };
         let head = s.head.chars().take(8).collect::<String>();
+        let (is_linked_worktree, linked_worktrees) =
+            super::summary::worktree_info(binding.path(), &s.worktrees);
         let mut summary = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_1()
             .min_w_0()
@@ -92,6 +96,7 @@ pub(super) fn row(
                 div()
                     .min_w_0()
                     .truncate()
+                    .when(detached, |d| d.text_color(cx.theme().warning))
                     .child(format!("{branch} @ {head} · {change}")),
             );
         if !s.upstream.is_empty() {
@@ -112,6 +117,33 @@ pub(super) fn row(
                         .child(format!("{arrow}{count}")),
                 );
             }
+        } else if !detached {
+            summary = summary.child(
+                div()
+                    .flex_none()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(locale.text("· No upstream", "· 未关联远端")),
+            );
+        }
+        if is_linked_worktree {
+            summary = summary.child(super::summary::badge("Worktree", cx.theme().foreground, cx));
+        } else if linked_worktrees > 0 {
+            let label = match locale {
+                Locale::Chinese => format!("+{linked_worktrees} 个 Worktree"),
+                Locale::English => format!(
+                    "+{linked_worktrees} {}",
+                    if linked_worktrees == 1 {
+                        "worktree"
+                    } else {
+                        "worktrees"
+                    }
+                ),
+            };
+            summary = summary.child(super::summary::badge(
+                label,
+                cx.theme().muted_foreground,
+                cx,
+            ));
         }
         details = details.child(summary);
     }
