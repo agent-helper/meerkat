@@ -130,3 +130,5 @@ pub use transport::peer::{CandidatePeerConnector, DiscoveredRoute, PeerConnector
 
 mod attachments;
 pub use attachments::{AttachmentStream, PreparedAttachment};
+mod port_forward;
+pub use port_forward::LocalPortForward;

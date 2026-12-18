@@ -89,5 +89,6 @@ pub fn preface(grant: &pb::PeerResourceGrant) -> pb::PeerStreamPreface {
         length: grant.length,
         direction: grant.direction,
         epoch: grant.epoch.clone(),
+        target_port: 0,
     }
 }

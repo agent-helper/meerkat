@@ -28,6 +28,7 @@ pub(crate) mod multi_host_tests;
 pub use mission::{Mission, MissionStatus, MissionTarget, PaneTone, TabPlaceLabel, WaitKind};
 mod panes;
 pub use panes::{Axis, DIVIDER_CENTER_SNAP, Dir, Half, PaneNode, Side, SplitPath};
+pub(crate) mod port_forwards;
 mod preview;
 mod project_files;
 pub(crate) use project_files::{ProjectFileTab, WindowTab};
@@ -290,6 +291,7 @@ pub struct State {
     pub tabs: Tabs,
     project_files: project_files::ProjectFiles,
     pub annotations: annotations::Annotations,
+    port_forward_prompt: Option<port_forwards::PortForwardPrompt>,
     startup_session_pending: bool,
     /// What each scope showed last, to come back to.
     last_selection: std::collections::HashMap<HostScope, Option<Selection>>,
@@ -470,6 +472,7 @@ impl State {
             tabs: Tabs::default(),
             project_files: Default::default(),
             annotations: Default::default(),
+            port_forward_prompt: None,
             startup_session_pending: true,
             last_selection: Default::default(),
             editor_opens: Vec::new(),
@@ -1724,6 +1727,62 @@ impl State {
                 self.editor_error = None;
                 self.url_opens.push(url);
             }
+            Action::RequestPortForward {
+                host_id,
+                url,
+                remote_port,
+            } => {
+                if self.is_local(&host_id) {
+                    self.url_opens.push(url);
+                } else if let Some(existing) = self.hosts.slot(&host_id).and_then(|slot| {
+                    slot.port_forwards
+                        .iter()
+                        .find(|f| f.remote_port == remote_port)
+                        .cloned()
+                }) {
+                    let rewritten = port_forwards::rewrite_loopback_url(&url, existing.local_port);
+                    self.url_opens.push(rewritten);
+                } else {
+                    let host_name = self.host_name(&host_id);
+                    self.port_forward_prompt = Some(port_forwards::PortForwardPrompt {
+                        host_id,
+                        host_name,
+                        url,
+                        remote_port,
+                    });
+                }
+            }
+            Action::ConfirmPortForward {
+                host_id,
+                remote_port,
+                url,
+            } => {
+                self.hosts
+                    .start_port_forward(host_id, remote_port, Some(url));
+            }
+            Action::StartPortForward {
+                host_id,
+                remote_port,
+            } => {
+                self.hosts.start_port_forward(host_id, remote_port, None);
+            }
+            Action::StopPortForward {
+                host_id,
+                remote_port,
+            } => {
+                self.hosts.stop_port_forward(host_id, remote_port);
+            }
+            Action::PortForwardsUpdated {
+                host_id,
+                forwards,
+                error,
+                open_url,
+            } => {
+                self.hosts.port_forwards_updated(&host_id, forwards, error);
+                if let Some(url) = open_url {
+                    self.url_opens.push(url);
+                }
+            }
             Action::ShowChat if self.chat_open => self.chat_focus_requested = true,
             Action::OpenChat | Action::ShowChat => {
                 self.settings_open = false;
@@ -2053,6 +2112,10 @@ impl State {
     /// Web and mail links to open off the UI thread; a failure comes back as `EditorFailed`.
     pub fn take_url_opens(&mut self) -> Vec<String> {
         std::mem::take(&mut self.url_opens)
+    }
+
+    pub fn take_port_forward_prompt(&mut self) -> Option<port_forwards::PortForwardPrompt> {
+        self.port_forward_prompt.take()
     }
     /// Whether the apps of the side panel's Open menu are to be found, off the UI thread;
     /// they come back as `AppsFound`.

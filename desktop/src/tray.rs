@@ -561,6 +561,35 @@ pub enum Action {
     /// Opens a web or mail link of a message in the default browser or mail app; a failure
     /// comes back as `EditorFailed`.
     OpenUrl(String),
+    /// Requests forwarding a remote Host's loopback URL to local `127.0.0.1` and opening it.
+    RequestPortForward {
+        host_id: meerkat_protocol::view::HostId,
+        url: String,
+        remote_port: u16,
+    },
+    /// Confirms establishing a local loopback port forward and opening the rewritten URL.
+    ConfirmPortForward {
+        host_id: meerkat_protocol::view::HostId,
+        remote_port: u16,
+        url: String,
+    },
+    /// Starts a local loopback forward to `remote_port` on remote Host `host_id` (from Settings).
+    StartPortForward {
+        host_id: meerkat_protocol::view::HostId,
+        remote_port: u16,
+    },
+    /// Stops an active port forward on `host_id`.
+    StopPortForward {
+        host_id: meerkat_protocol::view::HostId,
+        remote_port: u16,
+    },
+    /// Worker notification carrying the current active port forwards for `host_id`.
+    PortForwardsUpdated {
+        host_id: meerkat_protocol::view::HostId,
+        forwards: Vec<crate::hosts::ActivePortForward>,
+        error: Option<String>,
+        open_url: Option<String>,
+    },
     /// Puts the install offer off until the next run.
     IntegrationLater(meerkat_protocol::view::Provider),
     /// Stops offering to install the plugin, for good.

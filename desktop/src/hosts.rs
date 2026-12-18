@@ -244,6 +244,14 @@ pub struct HostMetricsState {
     pub error: Option<String>,
 }
 
+/// One active local loopback port forward targeting a remote Host's loopback port (RM-001).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivePortForward {
+    pub remote_port: u16,
+    pub local_port: u16,
+    pub remapped: bool,
+}
+
 /// One Host the desktop uses.
 #[derive(Clone, Debug)]
 pub struct HostSlot {
@@ -262,6 +270,10 @@ pub struct HostSlot {
     pub manage: RemoteManage,
     /// Latest on-demand resource metrics read for this Host.
     pub host_metrics: HostMetricsState,
+    /// Active local TCP port forwards to this remote Host's loopback services.
+    pub port_forwards: Vec<ActivePortForward>,
+    /// Last port-forward start error for this Host, cleared on next update.
+    pub port_forward_error: Option<String>,
     /// What the latest connection's device handshake said of the Host's computer: its
     /// name and addresses. Remote Hosts only; kept while it reconnects.
     pub machine: Option<HostMachine>,
@@ -550,6 +562,17 @@ pub enum WorkerCommand {
     CheckHostRelease,
     /// Stages a bundled or developer-chosen Host program and verifies it.
     AcquireHost(Acquire),
+    /// Starts (or reuses) a local loopback port forward to `remote_port` on remote Host `host_id`.
+    StartPortForward {
+        host_id: HostId,
+        remote_port: u16,
+        open_url: Option<String>,
+    },
+    /// Stops an active port forward to `remote_port` on `host_id`.
+    StopPortForward {
+        host_id: HostId,
+        remote_port: u16,
+    },
 }
 
 /// Where getting a Host program for this machine stands. Nothing here is run before it is
@@ -1427,6 +1450,8 @@ impl Hosts {
                         stopped_here: false,
                         manage: RemoteManage::default(),
                         host_metrics: HostMetricsState::default(),
+                        port_forwards: Vec::new(),
+                        port_forward_error: None,
                         machine,
                         usage_prefetch: None,
                         watched: Vec::new(),
@@ -1856,6 +1881,44 @@ impl Hosts {
         }
         if self.metrics_asks.remove(&ticket).is_some() {
             self.host_metrics_replied(host_id, &status);
+        }
+    }
+
+    /// Queues starting (or reusing) a local loopback port forward to remote `host_id`.
+    pub fn start_port_forward(
+        &mut self,
+        host_id: HostId,
+        remote_port: u16,
+        open_url: Option<String>,
+    ) {
+        if let Some(slot) = self.slots.get_mut(&host_id) {
+            slot.port_forward_error = None;
+        }
+        self.commands.push(WorkerCommand::StartPortForward {
+            host_id,
+            remote_port,
+            open_url,
+        });
+    }
+
+    /// Queues stopping an active local loopback port forward to remote `host_id`.
+    pub fn stop_port_forward(&mut self, host_id: HostId, remote_port: u16) {
+        self.commands.push(WorkerCommand::StopPortForward {
+            host_id,
+            remote_port,
+        });
+    }
+
+    /// Applies the latest active port-forward list reported by the Host worker.
+    pub fn port_forwards_updated(
+        &mut self,
+        host_id: &HostId,
+        forwards: Vec<ActivePortForward>,
+        error: Option<String>,
+    ) {
+        if let Some(slot) = self.slots.get_mut(host_id) {
+            slot.port_forwards = forwards;
+            slot.port_forward_error = error;
         }
     }
 

@@ -352,7 +352,7 @@ impl Endpoint {
         let mut builder = iroh::Endpoint::builder(Minimal)
             .transport_config(
                 iroh::endpoint::QuicTransportConfig::builder()
-                    .max_concurrent_bidi_streams(5u32.into())
+                    .max_concurrent_bidi_streams(64u32.into())
                     .max_concurrent_uni_streams(0u32.into())
                     .stream_receive_window((1024 * 1024u32).into())
                     .receive_window((8 * 1024 * 1024u32).into())

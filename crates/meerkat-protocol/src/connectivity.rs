@@ -7,6 +7,7 @@ pub const WEB_FRAME_BYTES: u32 = 1024 * 1024;
 pub const MAX_HANDSHAKE_BYTES: u32 = 64 * 1024;
 pub const BULK_CHUNK_BYTES: u32 = 64 * 1024;
 pub const MAX_BULK_STREAMS: u32 = 4;
+pub const MAX_PORT_FORWARD_STREAMS: u32 = 32;
 pub const SEND_QUEUE_BYTES: u32 = 8 * 1024 * 1024;
 pub const CONTROL_RESERVED_BYTES: u32 = 1024 * 1024;
 pub const BULK_RECEIVE_BYTES: u32 = 8 * 1024 * 1024;
@@ -45,6 +46,7 @@ pub struct PeerCapabilities {
 pub enum StreamKind {
     Control = 1,
     Attachment = 2,
+    PortForward = 3,
 }
 
 impl TryFrom<u32> for StreamKind {
@@ -53,6 +55,7 @@ impl TryFrom<u32> for StreamKind {
         match value {
             1 => Ok(Self::Control),
             2 => Ok(Self::Attachment),
+            3 => Ok(Self::PortForward),
             _ => Err(FrameError::UnknownStreamKind(value)),
         }
     }

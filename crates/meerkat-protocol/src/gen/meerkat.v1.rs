@@ -7180,6 +7180,9 @@ pub struct PeerStreamPreface {
     pub direction: i32,
     #[prost(string, tag = "9")]
     pub epoch: ::prost::alloc::string::String,
+    /// Loopback port on the Host (1..=65535) when kind is PEER_STREAM_KIND_PORT_FORWARD.
+    #[prost(uint32, tag = "10")]
+    pub target_port: u32,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct PeerError {
@@ -7267,6 +7270,7 @@ pub enum PeerStreamKind {
     Unspecified = 0,
     Control = 1,
     Attachment = 2,
+    PortForward = 3,
 }
 impl PeerStreamKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -7278,6 +7282,7 @@ impl PeerStreamKind {
             Self::Unspecified => "PEER_STREAM_KIND_UNSPECIFIED",
             Self::Control => "PEER_STREAM_KIND_CONTROL",
             Self::Attachment => "PEER_STREAM_KIND_ATTACHMENT",
+            Self::PortForward => "PEER_STREAM_KIND_PORT_FORWARD",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -7286,6 +7291,7 @@ impl PeerStreamKind {
             "PEER_STREAM_KIND_UNSPECIFIED" => Some(Self::Unspecified),
             "PEER_STREAM_KIND_CONTROL" => Some(Self::Control),
             "PEER_STREAM_KIND_ATTACHMENT" => Some(Self::Attachment),
+            "PEER_STREAM_KIND_PORT_FORWARD" => Some(Self::PortForward),
             _ => None,
         }
     }

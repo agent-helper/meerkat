@@ -100,6 +100,50 @@ impl PeerStream {
             let _ = recv.stop(1u32.into());
         }
     }
+
+    /// Bridges this QUIC stream bidirectionally with a TCP stream until both directions finish
+    /// or either side errors. Uses bounded 32 KiB buffers per direction.
+    pub async fn bridge_tcp(self, tcp: tokio::net::TcpStream) -> Result<()> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let stream = Arc::new(self);
+        let (mut tcp_read, mut tcp_write) = tcp.into_split();
+
+        let to_quic = {
+            let stream = Arc::clone(&stream);
+            async move {
+                let mut buf = vec![0u8; 32 * 1024];
+                loop {
+                    let n = tcp_read.read(&mut buf).await.map_err(transport)?;
+                    if n == 0 {
+                        let _ = stream.finish().await;
+                        return Ok::<(), Error>(());
+                    }
+                    stream.write_all(&buf[..n]).await?;
+                }
+            }
+        };
+
+        let to_tcp = {
+            let stream = Arc::clone(&stream);
+            async move {
+                let mut buf = vec![0u8; 32 * 1024];
+                loop {
+                    let n = stream.read_some(&mut buf).await?;
+                    if n == 0 {
+                        let _ = tcp_write.shutdown().await;
+                        return Ok::<(), Error>(());
+                    }
+                    tcp_write.write_all(&buf[..n]).await.map_err(transport)?;
+                }
+            }
+        };
+
+        let result = tokio::try_join!(to_quic, to_tcp).map(|((), ())| ());
+        if result.is_err() {
+            stream.cancel();
+        }
+        result
+    }
 }
 impl Drop for PeerStream {
     fn drop(&mut self) {

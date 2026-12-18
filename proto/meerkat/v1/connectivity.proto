@@ -16,6 +16,7 @@ enum PeerStreamKind {
   PEER_STREAM_KIND_UNSPECIFIED = 0;
   PEER_STREAM_KIND_CONTROL = 1;
   PEER_STREAM_KIND_ATTACHMENT = 2;
+  PEER_STREAM_KIND_PORT_FORWARD = 3;
 }
 
 // First message on the unique client-initiated control stream; <= 64 KiB.
@@ -61,6 +62,8 @@ message PeerStreamPreface {
   uint64 length = 7;
   PeerTransferDirection direction = 8;
   string epoch = 9;
+  // Loopback port on the Host (1..=65535) when kind is PEER_STREAM_KIND_PORT_FORWARD.
+  uint32 target_port = 10;
 }
 
 enum PeerErrorCode {

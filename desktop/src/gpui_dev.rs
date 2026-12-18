@@ -1551,6 +1551,53 @@ impl Conversation {
             })
             .detach();
         }
+        if let Some(prompt) = self.state.take_port_forward_prompt() {
+            let locale = self.state.locale();
+            let view = cx.weak_entity();
+            use gpui_kit::component::WindowExt;
+            window.open_alert_dialog(cx, move |dialog, _, _| {
+                let view = view.clone();
+                let host_id = prompt.host_id.clone();
+                let remote_port = prompt.remote_port;
+                let url = prompt.url.clone();
+                let title = match locale {
+                    Locale::English => format!("Forward port {remote_port} from {}?", prompt.host_name),
+                    Locale::Chinese => format!("经 {} 转发端口 {remote_port} 并打开？", prompt.host_name),
+                };
+                let body = match locale {
+                    Locale::English => format!(
+                        "Open {url} in your local browser by forwarding localhost:{remote_port} on {} to local 127.0.0.1 over the encrypted peer tunnel. You can close active forwards in Settings → Host.",
+                        prompt.host_name
+                    ),
+                    Locale::Chinese => format!(
+                        "将通过加密连接把 {} 本机的 localhost:{remote_port} 转发到此电脑的 127.0.0.1，并在浏览器中打开 {url}。可随时在「设置 → 主机」关闭转发。",
+                        prompt.host_name
+                    ),
+                };
+                host_settings::settings_dialog(
+                    dialog,
+                    locale,
+                    locale.text("Forward & Open", "转发并打开"),
+                    gpui_kit::component::button::ButtonVariant::Primary,
+                )
+                .title(div().text_size(rems(15. / 16.)).child(title))
+                .child(body)
+                .on_ok(move |_, window, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        view.dispatch(
+                            DesktopAction::ConfirmPortForward {
+                                host_id: host_id.clone(),
+                                remote_port,
+                                url: url.clone(),
+                            },
+                            window,
+                            cx,
+                        );
+                    });
+                    true
+                })
+            });
+        }
         if self.state.take_apps_lookup() {
             let sender = self.dispatch_events.clone();
             cx.background_spawn(async move {
@@ -4135,8 +4182,27 @@ impl Conversation {
         let read_only = fork::readonly(&self.state, key);
         let action_view = cx.weak_entity();
         let action_key = key.clone();
+        let pane_host_id = shown.as_ref().map(|s| s.host_id.clone());
         let action = Arc::new(move |action, window: &mut Window, cx: &mut App| {
             let _ = action_view.update(cx, |view, cx| {
+                let action = match action {
+                    DesktopAction::OpenUrl(url) => {
+                        if let Some(host_id) = pane_host_id.as_ref()
+                            && !view.state.is_local(host_id)
+                            && let Some(parsed) =
+                                crate::state::port_forwards::parse_loopback_url(&url)
+                        {
+                            DesktopAction::RequestPortForward {
+                                host_id: host_id.clone(),
+                                url,
+                                remote_port: parsed.port,
+                            }
+                        } else {
+                            DesktopAction::OpenUrl(url)
+                        }
+                    }
+                    other => other,
+                };
                 view.pane_action(&action_key, action, window, cx);
             });
         });

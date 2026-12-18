@@ -37,29 +37,71 @@ async fn accept_streams<D: DispatchConnection>(
     dispatcher: Arc<D>,
     budget: ConnectionBudget,
 ) {
+    use meerkat_protocol::connectivity::{MAX_BULK_STREAMS, MAX_PORT_FORWARD_STREAMS, VERSION};
+    let accept_slots = Arc::new(tokio::sync::Semaphore::new(
+        (MAX_BULK_STREAMS + MAX_PORT_FORWARD_STREAMS) as usize,
+    ));
+    let forward_slots = Arc::new(tokio::sync::Semaphore::new(
+        MAX_PORT_FORWARD_STREAMS as usize,
+    ));
     let mut streams = JoinSet::new();
     loop {
-        // At most the negotiated count of accepted tasks; QUIC applies its own finite
-        // stream window while a permit waits. No unbounded accept/spawn queue.
-        let Ok(permit) = budget.acquire_bulk_stream().await else {
+        // Bounded total concurrent accepted tasks; QUIC applies its own finite stream window
+        // while a permit waits. No unbounded accept/spawn queue.
+        let Ok(accept_permit) = accept_slots.clone().acquire_owned().await else {
             return;
         };
         let stream = tokio::select! {
             stream = connection.accept_bi() => match stream { Ok(stream) => stream, Err(_) => return },
-            _ = streams.join_next(), if !streams.is_empty() => { drop(permit); continue; }
+            _ = streams.join_next(), if !streams.is_empty() => { drop(accept_permit); continue; }
         };
         let dispatcher = dispatcher.clone();
         let budget = budget.clone();
+        let forward_slots = forward_slots.clone();
         streams.spawn(async move {
-            let _permit = permit;
-            let preface = match tokio::time::timeout(std::time::Duration::from_secs(10), attachment::read_preface(&stream, &budget)).await {
+            let _accept_permit = accept_permit;
+            let preface = match tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                attachment::read_preface(&stream, &budget),
+            )
+            .await
+            {
                 Ok(Ok(p)) => p,
-                _ => { stream.cancel(); return; }
+                _ => {
+                    stream.cancel();
+                    return;
+                }
+            };
+            if pb::PeerStreamKind::try_from(preface.value.kind)
+                == Ok(pb::PeerStreamKind::PortForward)
+            {
+                let version = preface.value.version;
+                let port = preface.value.target_port;
+                drop(preface.permit);
+                if version != VERSION || port == 0 || port > u16::MAX as u32 {
+                    let _ = stream.write_all(&[1u8]).await;
+                    stream.cancel();
+                    return;
+                }
+                let Ok(_fwd_permit) = forward_slots.try_acquire_owned() else {
+                    let _ = stream.write_all(&[2u8]).await;
+                    stream.cancel();
+                    return;
+                };
+                handle_port_forward(stream, port as u16).await;
+                return;
+            }
+            let Ok(_bulk_permit) = budget.acquire_bulk_stream().await else {
+                stream.cancel();
+                return;
             };
             let token = preface.value.grant.clone();
             let claim = command(dispatcher.as_ref(), C::Claim(preface.value)).await;
             drop(preface.permit);
-            let Ok(R::Claimed { grant, cancelled }) = claim else { stream.cancel(); return };
+            let Ok(R::Claimed { grant, cancelled }) = claim else {
+                stream.cancel();
+                return;
+            };
             let result = tokio::select! {
                 _ = cancelled.cancelled() => Err(invalid()),
                 result = tokio::time::timeout(GRANT_TTL, transfer(&stream, dispatcher.as_ref(), &budget, &grant)) => result.unwrap_or_else(|_| Err(invalid())),
@@ -69,6 +111,47 @@ async fn accept_streams<D: DispatchConnection>(
                 stream.cancel();
             }
         });
+    }
+}
+
+/// Connects strictly to the Host's own loopback interface (`127.0.0.1` or `::1`), never to
+/// LAN or external addresses, then bridges the TCP socket with the authenticated QUIC stream.
+async fn handle_port_forward(stream: PeerStream, port: u16) {
+    let connect_timeout = std::time::Duration::from_secs(5);
+    let tcp = tokio::time::timeout(connect_timeout, connect_loopback(port)).await;
+    let tcp = match tcp {
+        Ok(Ok(socket)) => socket,
+        _ => {
+            let _ = stream.write_all(&[1u8]).await;
+            let _ = stream.finish().await;
+            return;
+        }
+    };
+    if stream.write_all(&[0u8]).await.is_err() {
+        stream.cancel();
+        return;
+    }
+    let _ = stream.bridge_tcp(tcp).await;
+}
+
+async fn connect_loopback(port: u16) -> io::Result<tokio::net::TcpStream> {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+    let v4 = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    match tokio::net::TcpStream::connect(v4).await {
+        Ok(stream) => {
+            let _ = stream.set_nodelay(true);
+            Ok(stream)
+        }
+        Err(v4_err) => {
+            let v6 = SocketAddr::from((Ipv6Addr::LOCALHOST, port));
+            match tokio::net::TcpStream::connect(v6).await {
+                Ok(stream) => {
+                    let _ = stream.set_nodelay(true);
+                    Ok(stream)
+                }
+                Err(_) => Err(v4_err),
+            }
+        }
     }
 }
 async fn transfer<D: DispatchConnection>(

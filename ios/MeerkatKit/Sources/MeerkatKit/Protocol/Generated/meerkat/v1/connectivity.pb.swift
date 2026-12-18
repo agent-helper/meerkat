@@ -32,6 +32,7 @@ nonisolated enum Meerkat_V1_PeerStreamKind: SwiftProtobuf.Enum, Swift.CaseIterab
   case unspecified // = 0
   case control // = 1
   case attachment // = 2
+  case portForward // = 3
   case UNRECOGNIZED(Int)
 
   init() {
@@ -43,6 +44,7 @@ nonisolated enum Meerkat_V1_PeerStreamKind: SwiftProtobuf.Enum, Swift.CaseIterab
     case 0: self = .unspecified
     case 1: self = .control
     case 2: self = .attachment
+    case 3: self = .portForward
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -52,6 +54,7 @@ nonisolated enum Meerkat_V1_PeerStreamKind: SwiftProtobuf.Enum, Swift.CaseIterab
     case .unspecified: return 0
     case .control: return 1
     case .attachment: return 2
+    case .portForward: return 3
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -61,6 +64,7 @@ nonisolated enum Meerkat_V1_PeerStreamKind: SwiftProtobuf.Enum, Swift.CaseIterab
     .unspecified,
     .control,
     .attachment,
+    .portForward,
   ]
 
 }
@@ -260,6 +264,9 @@ nonisolated struct Meerkat_V1_PeerStreamPreface: Sendable {
   var direction: Meerkat_V1_PeerTransferDirection = .unspecified
 
   var epoch: String = String()
+
+  /// Loopback port on the Host (1..=65535) when kind is PEER_STREAM_KIND_PORT_FORWARD.
+  var targetPort: UInt32 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -489,7 +496,7 @@ nonisolated struct Meerkat_V1_PeerAttachmentError: Sendable {
 fileprivate nonisolated let _protobuf_package = "meerkat.v1"
 
 nonisolated extension Meerkat_V1_PeerStreamKind: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PEER_STREAM_KIND_UNSPECIFIED\0\u{1}PEER_STREAM_KIND_CONTROL\0\u{1}PEER_STREAM_KIND_ATTACHMENT\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PEER_STREAM_KIND_UNSPECIFIED\0\u{1}PEER_STREAM_KIND_CONTROL\0\u{1}PEER_STREAM_KIND_ATTACHMENT\0\u{1}PEER_STREAM_KIND_PORT_FORWARD\0")
 }
 
 nonisolated extension Meerkat_V1_PeerErrorCode: SwiftProtobuf._ProtoNameProviding {
@@ -741,7 +748,7 @@ nonisolated extension Meerkat_V1_PeerAuthenticated: SwiftProtobuf.Message, Swift
 
 nonisolated extension Meerkat_V1_PeerStreamPreface: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".PeerStreamPreface"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}kind\0\u{3}transfer_id\0\u{1}grant\0\u{3}resource_id\0\u{1}offset\0\u{1}length\0\u{1}direction\0\u{1}epoch\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}kind\0\u{3}transfer_id\0\u{1}grant\0\u{3}resource_id\0\u{1}offset\0\u{1}length\0\u{1}direction\0\u{1}epoch\0\u{3}target_port\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -758,6 +765,7 @@ nonisolated extension Meerkat_V1_PeerStreamPreface: SwiftProtobuf.Message, Swift
       case 7: try { try decoder.decodeSingularUInt64Field(value: &self.length) }()
       case 8: try { try decoder.decodeSingularEnumField(value: &self.direction) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.epoch) }()
+      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.targetPort) }()
       default: break
       }
     }
@@ -791,6 +799,9 @@ nonisolated extension Meerkat_V1_PeerStreamPreface: SwiftProtobuf.Message, Swift
     if !self.epoch.isEmpty {
       try visitor.visitSingularStringField(value: self.epoch, fieldNumber: 9)
     }
+    if self.targetPort != 0 {
+      try visitor.visitSingularUInt32Field(value: self.targetPort, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -804,6 +815,7 @@ nonisolated extension Meerkat_V1_PeerStreamPreface: SwiftProtobuf.Message, Swift
     if lhs.length != rhs.length {return false}
     if lhs.direction != rhs.direction {return false}
     if lhs.epoch != rhs.epoch {return false}
+    if lhs.targetPort != rhs.targetPort {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

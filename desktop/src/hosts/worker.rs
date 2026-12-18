@@ -320,6 +320,14 @@ enum Message {
     /// A saved remote Host's first connection (attempt `u64`) stopped trying: refused or
     /// incompatible.
     RemoteGaveUp(HostId, u64),
+    /// Result of asynchronously binding a local loopback port forward for a remote Host.
+    PortForwardStarted {
+        host_id: HostId,
+        generation: u64,
+        remote_port: u16,
+        open_url: Option<String>,
+        result: Result<meerkat_client::LocalPortForward, String>,
+    },
     Shutdown,
 }
 
@@ -374,6 +382,7 @@ struct Worker {
     /// Waiting for this machine's Host to answer while it is not installed or not running.
     local_watch: Option<tokio::task::AbortHandle>,
     path_watches: HashMap<HostId, tokio::task::AbortHandle>,
+    port_forwards: HashMap<(HostId, u16), meerkat_client::LocalPortForward>,
     pairing: Option<(u64, tokio::task::AbortHandle)>,
 }
 
@@ -397,6 +406,7 @@ impl Worker {
             next_attempt: 0,
             local_watch: None,
             path_watches: HashMap::new(),
+            port_forwards: HashMap::new(),
             pairing: None,
         }
     }
@@ -531,6 +541,22 @@ impl Worker {
                 }) => self.maintain(host_id, action, cancel_running),
                 Message::Command(WorkerCommand::CheckHostRelease) => self.check_release(),
                 Message::Command(WorkerCommand::AcquireHost(request)) => self.acquire_host(request),
+                Message::Command(WorkerCommand::StartPortForward {
+                    host_id,
+                    remote_port,
+                    open_url,
+                }) => self.start_port_forward(host_id, remote_port, open_url),
+                Message::Command(WorkerCommand::StopPortForward {
+                    host_id,
+                    remote_port,
+                }) => self.stop_port_forward(&host_id, remote_port),
+                Message::PortForwardStarted {
+                    host_id,
+                    generation,
+                    remote_port,
+                    open_url,
+                    result,
+                } => self.port_forward_started(host_id, generation, remote_port, open_url, result),
                 Message::RemoteUp(host_id, attempt, client) => {
                     self.remote_up(host_id, attempt, client)
                 }
@@ -1032,6 +1058,7 @@ impl Worker {
     /// end unsent.
     fn drop_client(&mut self, host_id: &HostId) {
         self.stop_path(host_id);
+        self.stop_all_port_forwards(host_id);
         // What the client before it reports, still on its way, is not heard.
         *self.generations.entry(host_id.clone()).or_default() += 1;
         if let Some(client) = self.clients.remove(host_id) {
@@ -1190,6 +1217,111 @@ impl Worker {
             task.abort();
         }
     }
+
+    fn active_port_forwards(&self, host_id: &HostId) -> Vec<crate::hosts::ActivePortForward> {
+        let mut forwards: Vec<_> = self
+            .port_forwards
+            .iter()
+            .filter(|((id, _), _)| id == host_id)
+            .map(|(_, fwd)| crate::hosts::ActivePortForward {
+                remote_port: fwd.remote_port(),
+                local_port: fwd.local_port(),
+                remapped: fwd.remapped(),
+            })
+            .collect();
+        forwards.sort_by_key(|f| f.remote_port);
+        forwards
+    }
+
+    fn notify_port_forwards(
+        &self,
+        host_id: HostId,
+        error: Option<String>,
+        open_url: Option<String>,
+    ) {
+        let forwards = self.active_port_forwards(&host_id);
+        (self.notify)(Action::PortForwardsUpdated {
+            host_id,
+            forwards,
+            error,
+            open_url,
+        });
+    }
+
+    fn stop_all_port_forwards(&mut self, host_id: &HostId) {
+        let before = self.port_forwards.len();
+        self.port_forwards.retain(|(id, _), _| id != host_id);
+        if self.port_forwards.len() != before {
+            self.notify_port_forwards(host_id.clone(), None, None);
+        }
+    }
+
+    fn stop_port_forward(&mut self, host_id: &HostId, remote_port: u16) {
+        self.port_forwards.remove(&(host_id.clone(), remote_port));
+        self.notify_port_forwards(host_id.clone(), None, None);
+    }
+
+    fn start_port_forward(&mut self, host_id: HostId, remote_port: u16, open_url: Option<String>) {
+        let Some(resources) = self.clients.get(&host_id).and_then(Client::peer_resources) else {
+            self.notify_port_forwards(
+                host_id,
+                Some("Remote Host is not connected over a peer tunnel.".into()),
+                None,
+            );
+            return;
+        };
+        if let Some(existing) = self.port_forwards.get(&(host_id.clone(), remote_port))
+            && existing.generation() == resources.generation
+        {
+            let rewritten = open_url.as_deref().map(|url| {
+                crate::state::port_forwards::rewrite_loopback_url(url, existing.local_port())
+            });
+            self.notify_port_forwards(host_id, None, rewritten);
+            return;
+        }
+        let generation = self.generations.get(&host_id).copied().unwrap_or(0);
+        let inbox = self.inbox.clone();
+        tokio::spawn(async move {
+            let result = resources
+                .start_port_forward(remote_port)
+                .await
+                .map_err(|err| err.to_string());
+            let _ = inbox.send(Message::PortForwardStarted {
+                host_id,
+                generation,
+                remote_port,
+                open_url,
+                result,
+            });
+        });
+    }
+
+    fn port_forward_started(
+        &mut self,
+        host_id: HostId,
+        generation: u64,
+        remote_port: u16,
+        open_url: Option<String>,
+        result: Result<meerkat_client::LocalPortForward, String>,
+    ) {
+        if self.generations.get(&host_id).copied().unwrap_or(0) != generation {
+            return;
+        }
+        match result {
+            Ok(forward) => {
+                let local_port = forward.local_port();
+                self.port_forwards
+                    .insert((host_id.clone(), remote_port), forward);
+                let rewritten = open_url
+                    .as_deref()
+                    .map(|url| crate::state::port_forwards::rewrite_loopback_url(url, local_port));
+                self.notify_port_forwards(host_id, None, rewritten);
+            }
+            Err(error) => {
+                self.notify_port_forwards(host_id, Some(error), None);
+            }
+        }
+    }
     fn watch_path(&mut self, host_id: &HostId, client: &Client) {
         use futures_util::StreamExt;
         self.stop_path(host_id);
@@ -1280,10 +1412,12 @@ impl Worker {
             },
             ClientEvent::Disconnected { reason, .. } => {
                 self.stop_path(&host_id);
+                self.stop_all_port_forwards(&host_id);
                 ClientUpdate::Disconnected { reason }
             }
             ClientEvent::Incompatible { reason } => {
                 self.stop_path(&host_id);
+                self.stop_all_port_forwards(&host_id);
                 for lookup in self.deferred.remove(&host_id).unwrap_or_default() {
                     self.looked_up(lookup, Err(not_sent(NotSentReason::Incompatible)));
                 }
@@ -1291,6 +1425,7 @@ impl Worker {
             }
             ClientEvent::Unauthorized { reason } => {
                 self.stop_path(&host_id);
+                self.stop_all_port_forwards(&host_id);
                 for lookup in self.deferred.remove(&host_id).unwrap_or_default() {
                     self.looked_up(lookup, Err(not_sent(NotSentReason::Unauthorized)));
                 }

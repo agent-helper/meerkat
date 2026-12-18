@@ -1,5 +1,6 @@
 mod github;
 mod host_tools;
+mod port_forwards;
 mod relay_trust;
 mod trusted_directories;
 
@@ -125,6 +126,14 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
                 panel
             } else {
                 section(title, vec![panel.p_3()], cx)
+            },
+        )
+        .when_some(
+            (!local && tab == HostTab::Overview)
+                .then(|| view.state.settings_host_id())
+                .flatten(),
+            |content, host_id| {
+                content.child(port_forwards::render(view, host, &host_id, online, cx))
             },
         )
         .when_some(
