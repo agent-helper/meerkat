@@ -28,7 +28,7 @@ Rust + GPUI Kit 桌面伴侣，原生托盘使用 tray-icon/muda，无 WebView�
   用 `uv run --with pillow python3 scripts/<script>.py` 重新生成（系统 python3 没有 Pillow）。
 - Desktop 使用 GPUI Kit 图标时写成 `IconName::Variant`（可带完整模块路径），保留类型名以便标准测试发现引用。默认资源以外的图标须在 `desktop/src/gpui_dev.rs` 的 `WorkspaceIcons` 中注册。快速检查用 `cargo test -p meerkat --bin meerkat workspace_icons_are_available_to_the_svg_renderer`，会扫描 `desktop/src` 并通过实际资源加载器解析 SVG。
 - 新增业务状态应通过 State/Action 接入，不要耦合到具体 UI 控件。
-- 提交前按 [贡献指南](CONTRIBUTING.md) 检查改动。分支、提交和推送遵循贡献者的工作流。
+- 提交前按 [贡献指南](CONTRIBUTING.md) 检查改动。合并到主分支前，先将功能分支 rebase 到最新的 `main`，再用 `git merge --ff-only` 快进合并。通过 GitHub 合并 PR 时使用 Rebase and merge，保持线性历史。
 - Commit 使用 Conventional Commits，描述使用英文，例如 `feat(tray): add tray status tooltip`。iOS 的提交用 scope `ios`，连接服务用 `relay`，跨端用 `monorepo` 或 `protocol`；所有端统一使用英文描述。
 - 项目 skills 只在 `.agents/skills/` 维护；`.claude/skills/` 下是指向它们的符号链接，供 Claude Code 读取，新增 skill 时一并加链接。
   SKILL.md 写成两边通用：参数写“原样追加到命令末尾”而不用 `$ARGUMENTS`，不点名某一方的工具名；只许手动调用时，
