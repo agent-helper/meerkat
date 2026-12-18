@@ -26,32 +26,50 @@ impl HostCore {
         session: SessionAddress,
     ) -> Result<SessionConfiguration, ClientReplyPayload> {
         let index = self.conversation_index(&session);
-        let (permission, model, effort) = if let Some(index) = index.filter(|i| !self.read_only(*i))
-        {
-            (
-                self.control_permission(index),
-                self.control_model(index),
-                self.control_effort(index),
-            )
-        } else if let Some(permission) =
-            self.external_agy_permission(host_provider(session.provider), &session.session_id)
-        {
-            (permission, Default::default(), Default::default())
-        } else if index.is_some() {
-            return Err(failure(
-                "read_only",
-                "This session takes no settings from here",
-            ));
-        } else {
-            return Err(failure(
-                "conversation_not_loaded",
-                "This Host has not joined that session",
-            ));
-        };
+        let (permission, model, effort, slash_commands) =
+            if let Some(index) = index.filter(|i| !self.read_only(*i)) {
+                (
+                    self.control_permission(index),
+                    self.control_model(index),
+                    self.control_effort(index),
+                    self.agent_chat.sessions[index].slash_commands.clone(),
+                )
+            } else if let Some(permission) =
+                self.external_agy_permission(host_provider(session.provider), &session.session_id)
+            {
+                (
+                    permission,
+                    Default::default(),
+                    Default::default(),
+                    Vec::new(),
+                )
+            } else if index.is_some() {
+                return Err(failure(
+                    "read_only",
+                    "This session takes no settings from here",
+                ));
+            } else {
+                return Err(failure(
+                    "conversation_not_loaded",
+                    "This Host has not joined that session",
+                ));
+            };
+        let command_keys: Vec<_> = slash_commands
+            .iter()
+            .map(|c| {
+                (
+                    c.name.as_str(),
+                    c.description.as_str(),
+                    c.argument_hint.as_str(),
+                    c.builtin,
+                )
+            })
+            .collect();
         let revision = fingerprint((
             permission.encode_to_vec(),
             model.encode_to_vec(),
             effort.encode_to_vec(),
+            command_keys,
         ));
         let invalid =
             |e: meerkat_protocol::view::ProtocolError| failure("internal", &e.to_string());
@@ -62,6 +80,7 @@ impl HostCore {
             permission: permission.try_into().map_err(invalid)?,
             model: model.try_into().map_err(invalid)?,
             effort: effort.try_into().map_err(invalid)?,
+            slash_commands,
         })
     }
 

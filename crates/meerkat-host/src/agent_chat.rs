@@ -266,6 +266,11 @@ pub enum Update {
         context: AttemptContext,
         models: Vec<ModelOption>,
     },
+    /// The slash commands available for this session once the worker connects.
+    SlashCommands {
+        context: AttemptContext,
+        commands: Vec<meerkat_protocol::view::SlashCommandOption>,
+    },
     /// The session runs on model option `model` now: Claude took it, or a Codex turn
     /// started asking for it. `reported`: the model the Agent then said it runs.
     ModelApplied {
@@ -676,6 +681,16 @@ pub fn cwd_error(cwd: &str, started: bool) -> Option<ChatError> {
     }
 }
 
+fn default_slash_commands_for(
+    provider: Provider,
+) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    match provider {
+        Provider::Claude => crate::adapters::claude::default_slash_commands(),
+        Provider::Codex => crate::adapters::codex::default_slash_commands(),
+        Provider::Antigravity => crate::adapters::antigravity::default_slash_commands(),
+    }
+}
+
 pub struct Conversation {
     pub session: Session,
     pub provider: Provider,
@@ -701,6 +716,8 @@ pub struct Conversation {
     pub(crate) closed: bool,
     /// The provider's own session id, once known.
     pub native_id: Option<String>,
+    /// Slash commands available for this conversation (RM-004).
+    pub slash_commands: Vec<meerkat_protocol::view::SlashCommandOption>,
     /// The native session is open elsewhere: offer a Fork instead of resuming it.
     pub fork_offer: bool,
     /// How permission asks are decided, as the running session last reported it.
@@ -1050,6 +1067,7 @@ impl Chat {
             started: false,
             closed: false,
             native_id: None,
+            slash_commands: default_slash_commands_for(provider),
             fork_offer: false,
             permission: None,
             permission_choice: None,
@@ -1841,6 +1859,11 @@ impl Chat {
                     && !models.is_empty()
                 {
                     Arc::make_mut(&mut self.models).insert(chat.provider, models);
+                }
+            }
+            Update::SlashCommands { context, commands } => {
+                if let Some(chat) = self.sessions.iter_mut().find(|s| s.context == context) {
+                    chat.slash_commands = commands;
                 }
             }
             Update::ModelApplied {

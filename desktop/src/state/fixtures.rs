@@ -388,6 +388,7 @@ pub(crate) fn configuration(address: &SessionAddress, revision: u64) -> SessionC
             options: Vec::new(),
             error: None,
         },
+        slash_commands: Vec::new(),
     }
 }
 

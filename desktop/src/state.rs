@@ -9,6 +9,7 @@ use meerkat_protocol::view::{ClientOperation, ObservationOperation};
 pub use quit::{QuitChoice, QuitFlow};
 mod alerts;
 pub use alerts::{AlertKind, FINISH as ALERT_FINISH, PaneAlert};
+pub(crate) mod annotations;
 pub(crate) mod answers;
 #[cfg(test)]
 mod client_tests;
@@ -288,6 +289,7 @@ pub struct State {
     /// The title bar's tabs; restored from the client-only workspace when enabled.
     pub tabs: Tabs,
     project_files: project_files::ProjectFiles,
+    pub annotations: annotations::Annotations,
     startup_session_pending: bool,
     /// What each scope showed last, to come back to.
     last_selection: std::collections::HashMap<HostScope, Option<Selection>>,
@@ -467,6 +469,7 @@ impl State {
             host_scope: HostScope::default(),
             tabs: Tabs::default(),
             project_files: Default::default(),
+            annotations: Default::default(),
             startup_session_pending: true,
             last_selection: Default::default(),
             editor_opens: Vec::new(),
@@ -1236,6 +1239,115 @@ impl State {
                 {
                     composer.images.remove(index);
                     composer.changed();
+                }
+            }
+            Action::AddDraftReference(mut reference) => {
+                if reference.id == 0 {
+                    self.chat.next_reference += 1;
+                    reference.id = self.chat.next_reference;
+                }
+                if let Some(composer) = self.shown_composer_mut() {
+                    composer.references.push(reference);
+                    composer.changed();
+                }
+            }
+            Action::RemoveDraftReference(id) => {
+                if let Some(composer) = self.shown_composer_mut() {
+                    let before = composer.references.len();
+                    composer.references.retain(|item| item.id != id);
+                    if composer.references.len() != before {
+                        composer.changed();
+                    }
+                }
+            }
+            Action::ClearDraftReferences => {
+                if let Some(composer) = self.shown_composer_mut()
+                    && !composer.references.is_empty()
+                {
+                    composer.references.clear();
+                    composer.changed();
+                }
+            }
+            Action::AddReviewAnnotation {
+                project_root,
+                path,
+                lines,
+                is_diff,
+                excerpt,
+                comment,
+            } => {
+                self.annotations
+                    .add(project_root, path, lines, is_diff, excerpt, comment);
+            }
+            Action::UpdateReviewAnnotation { id, comment } => {
+                if self.annotations.update(id, comment.clone()) {
+                    for composer in self.chat.composers.values_mut() {
+                        for reference in &mut composer.references {
+                            if matches!(
+                                reference.source,
+                                crate::drafts::ReferenceSource::Annotation { annotation_id, .. }
+                                    if annotation_id == id
+                            ) {
+                                reference.comment = Some(comment.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            Action::RemoveReviewAnnotation(id) => {
+                self.annotations.remove(id);
+            }
+            Action::AttachAnnotationToDraft(id) => {
+                if let Some(annotation) = self.annotations.get(id).cloned() {
+                    let mut reference = annotation.to_reference();
+                    self.chat.next_reference += 1;
+                    reference.id = self.chat.next_reference;
+                    if let Some(composer) = self.shown_composer_mut() {
+                        if let Some(existing) = composer.references.iter_mut().find(|item| {
+                            matches!(
+                                item.source,
+                                crate::drafts::ReferenceSource::Annotation { annotation_id, .. }
+                                    if annotation_id == id
+                            )
+                        }) {
+                            existing.comment = reference.comment;
+                            existing.excerpt = reference.excerpt;
+                        } else {
+                            composer.references.push(reference);
+                        }
+                        composer.changed();
+                    }
+                }
+            }
+            Action::AttachAllAnnotationsToDraft => {
+                let items: Vec<_> = self.annotations.items().to_vec();
+                if !items.is_empty() {
+                    let mut new_refs = Vec::new();
+                    for item in items {
+                        self.chat.next_reference += 1;
+                        let mut reference = item.to_reference();
+                        reference.id = self.chat.next_reference;
+                        new_refs.push((item.id, reference));
+                    }
+                    if let Some(composer) = self.shown_composer_mut() {
+                        for (annotation_id, reference) in new_refs {
+                            if let Some(existing) = composer.references.iter_mut().find(|item| {
+                                matches!(
+                                    item.source,
+                                    crate::drafts::ReferenceSource::Annotation {
+                                        annotation_id: existing_id,
+                                        ..
+                                    } if existing_id == annotation_id
+                                )
+                            }) {
+                                existing.comment = reference.comment;
+                                existing.excerpt = reference.excerpt;
+                            } else {
+                                composer.references.push(reference);
+                            }
+                        }
+                        composer.changed();
+                    }
                 }
             }
             Action::ImagesPrepared {

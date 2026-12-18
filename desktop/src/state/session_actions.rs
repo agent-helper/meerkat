@@ -222,6 +222,7 @@ impl State {
             composer.put_back(Prompt {
                 text,
                 images: Vec::new(),
+                references: Vec::new(),
             });
             composer.editing = Some(queue_id);
             composer.notice = None;

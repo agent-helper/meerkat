@@ -86,11 +86,17 @@ struct PatchPreview {
     path: PathBuf,
     kind: Diff,
     content: Load<DiffContent>,
-    selection: Option<std::rc::Rc<super::SourceSelection>>,
+    pub(super) selection: Option<std::rc::Rc<super::SourceSelection>>,
     scroll: UniformListScrollHandle,
 }
 
 impl State {
+    pub(super) fn patch_selection(&self) -> Option<&std::rc::Rc<super::SourceSelection>> {
+        self.patch
+            .as_ref()
+            .and_then(|patch| patch.selection.as_ref())
+    }
+
     pub(super) fn changes_visible(&self) -> bool {
         self.showing_changes && self.snapshot.is_some()
     }

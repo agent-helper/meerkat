@@ -7,6 +7,7 @@ mod attention;
 mod cloud_account;
 mod code_theme;
 mod composer_bar;
+mod context_picker;
 mod devices;
 #[cfg(feature = "diagnostics")]
 mod diagnostics;
@@ -31,6 +32,7 @@ mod send_motion;
 mod settings;
 mod settings_preview;
 mod settings_shortcuts;
+mod slash_menu;
 mod status_monitor;
 mod tab_groups;
 #[cfg(test)]
@@ -4550,11 +4552,11 @@ impl Conversation {
         let paste = key.clone();
         let view = cx.weak_entity();
         let chat_style = self.state.config.input_style.is_chat();
-        let show_image_command = !chat_style
-            && can_send
-            && composer.is_some_and(|draft| image_command(&draft.draft))
-            && self.state.chat.selection.as_ref() == Some(key);
-        let command_pane = key.clone();
+        let slash_popup = if can_send && self.state.chat.selection.as_ref() == Some(key) {
+            composer.and_then(|draft| slash_menu::render(self, key, &draft.draft, chat_style, cx))
+        } else {
+            None
+        };
         let input_bounds = pane.input_bounds.clone();
         let has_content =
             composer.is_some_and(|draft| !draft.is_empty() || !draft.preparing.is_empty());
@@ -4613,6 +4615,7 @@ impl Conversation {
                 .flex()
                 .items_center()
                 .gap_1()
+                .child(context_picker::picker_button(self, key, !can_send, cx))
                 .child(
                     Button::new("attach-image")
                         .small()
@@ -4628,16 +4631,18 @@ impl Conversation {
                 .child(action_button.primary().icon(icon).rounded_full());
             (None, Some(actions))
         } else {
-            (
-                if show_stop {
-                    Some(action_button.ghost().icon(icon))
-                } else if can_send && has_content {
-                    Some(action_button.ghost().label("Enter ↵"))
-                } else {
-                    None
-                },
-                None,
-            )
+            let mut trailing = div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(context_picker::picker_button(self, key, !can_send, cx));
+            if show_stop {
+                trailing = trailing.child(action_button.ghost().icon(icon));
+            } else if can_send && has_content {
+                trailing = trailing.child(action_button.ghost().label("Enter ↵"));
+            }
+            (Some(trailing), None)
         };
         reading_container()
             .id("pane-composer")
@@ -4690,6 +4695,7 @@ impl Conversation {
                             )
                         },
                     )
+                    .children(context_picker::reference_chips(self, key, cx))
                     .when_some(composer, |area, draft| {
                         area.when(
                             !draft.images.is_empty() || !draft.preparing.is_empty(),
@@ -4727,19 +4733,7 @@ impl Conversation {
                             },
                         )
                     })
-                    .when(show_image_command, |area| {
-                        area.child(
-                            div().flex().child(
-                                Button::new("image-command")
-                                    .small()
-                                    .outline()
-                                    .label(locale.text("/image · Upload images", "/image · 上传图片"))
-                                    .on_click(cx.listener(move |view, _, window, cx| {
-                                        view.submit_composer(&command_pane, window, cx);
-                                    })),
-                            ),
-                        )
-                    })
+                    .children(slash_popup)
                     .child(
                         div()
                             .flex()

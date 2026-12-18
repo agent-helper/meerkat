@@ -401,6 +401,31 @@ impl Client {
     pub async fn config(&self, cwd: &std::path::Path) -> Result<Value, SdkError> {
         self.rpc("config/read", json!({"cwd": cwd})).await
     }
+    /// `skills/list`: available Codex skills for the current session.
+    pub async fn list_skills(&self) -> Result<Value, SdkError> {
+        self.rpc("skills/list", json!({})).await
+    }
+    /// `thread/compact/start`: compacts the current thread's context window.
+    pub async fn compact(&self, thread_id: &str) -> Result<Value, SdkError> {
+        self.rpc("thread/compact/start", json!({"threadId": thread_id}))
+            .await
+    }
+    /// `review/start`: starts a code review turn on the current thread.
+    pub async fn review(&self, thread_id: &str, target: Value) -> Result<Value, SdkError> {
+        self.rpc(
+            "review/start",
+            json!({"threadId": thread_id, "target": target}),
+        )
+        .await
+    }
+    /// `thread/name/set`: renames the current thread.
+    pub async fn rename(&self, thread_id: &str, name: &str) -> Result<Value, SdkError> {
+        self.rpc(
+            "thread/name/set",
+            json!({"threadId": thread_id, "name": name}),
+        )
+        .await
+    }
     /// ACK is distinct from the turn/completed notification.
     pub async fn interrupt(&self) -> Result<(), SdkError> {
         let (tx, rx) = oneshot::channel();

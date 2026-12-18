@@ -241,8 +241,13 @@ impl Session {
                     {
                         Kind::Unsubscribe
                     }
-                    "configRequirements/read" | "config/read" | "model/list"
+                    "configRequirements/read" | "config/read" | "model/list" | "skills/list"
                         if self.initialized =>
+                    {
+                        Kind::Read
+                    }
+                    "thread/compact/start" | "review/start" | "thread/name/set"
+                        if self.initialized && self.thread.is_some() =>
                     {
                         Kind::Read
                     }

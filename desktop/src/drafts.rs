@@ -6,15 +6,185 @@
 use meerkat_presentation::{images::Image, language::Locale};
 use meerkat_protocol::view::OperationFailure;
 
-/// What a draft sends: its text as typed and its images.
+/// Where a context reference attached to a composer draft came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReferenceSource {
+    /// A message or excerpt from a conversation transcript.
+    Message { role: String, message_id: u64 },
+    /// A file or diff excerpt from a project or worktree.
+    File {
+        project_root: String,
+        path: String,
+        /// 1-based inclusive line range, when known.
+        lines: Option<(usize, usize)>,
+        is_diff: bool,
+    },
+    /// A saved review annotation (RM-008).
+    Annotation {
+        annotation_id: u64,
+        project_root: String,
+        path: String,
+        lines: Option<(usize, usize)>,
+        is_diff: bool,
+    },
+}
+
+/// A quoted context item attached to a composer draft before sending.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContextReference {
+    pub id: u64,
+    pub source: ReferenceSource,
+    /// Quoted excerpt text (code, document lines, or message snippet).
+    pub excerpt: String,
+    /// Optional review note attached to the excerpt.
+    pub comment: Option<String>,
+}
+
+impl ContextReference {
+    /// Short human-readable label for a composer reference chip.
+    pub fn label(&self, locale: Locale) -> String {
+        match &self.source {
+            ReferenceSource::Message { role, message_id } => match locale {
+                Locale::English => format!("Quote · {role} #{message_id}"),
+                Locale::Chinese => format!("引用 · {role} #{message_id}"),
+            },
+            ReferenceSource::File {
+                path,
+                lines,
+                is_diff,
+                ..
+            } => {
+                let loc = format_path_lines(path, *lines);
+                if *is_diff {
+                    match locale {
+                        Locale::English => format!("Diff · {loc}"),
+                        Locale::Chinese => format!("变更 · {loc}"),
+                    }
+                } else {
+                    loc
+                }
+            }
+            ReferenceSource::Annotation { path, lines, .. } => {
+                let loc = format_path_lines(path, *lines);
+                match locale {
+                    Locale::English => format!("Note · {loc}"),
+                    Locale::Chinese => format!("批注 · {loc}"),
+                }
+            }
+        }
+    }
+
+    /// Formats this reference as Markdown text prepended to the user prompt when sent.
+    pub fn format_for_prompt(&self) -> String {
+        let excerpt = self.excerpt.trim_end();
+        match &self.source {
+            ReferenceSource::Message { role, message_id } => {
+                let quoted = excerpt
+                    .lines()
+                    .map(|line| format!("> {line}"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mut out = format!("[Quoted {role} message #{message_id}]\n{quoted}");
+                if let Some(comment) = self
+                    .comment
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    out.push_str(&format!("\nNote: {comment}"));
+                }
+                out
+            }
+            ReferenceSource::File {
+                path,
+                lines,
+                is_diff,
+                ..
+            } => {
+                let loc = format_path_lines(path, *lines);
+                let kind = if *is_diff { "Diff" } else { "File" };
+                let fence = if *is_diff { "diff" } else { "" };
+                let mut out = format!("[{kind}: {loc}]\n```{fence}\n{excerpt}\n```");
+                if let Some(comment) = self
+                    .comment
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    out.push_str(&format!("\nNote: {comment}"));
+                }
+                out
+            }
+            ReferenceSource::Annotation {
+                path,
+                lines,
+                is_diff,
+                ..
+            } => {
+                let loc = format_path_lines(path, *lines);
+                let kind = if *is_diff {
+                    "Diff review comment"
+                } else {
+                    "Review comment"
+                };
+                let fence = if *is_diff { "diff" } else { "" };
+                let mut out = format!("[{kind}: {loc}]\n```{fence}\n{excerpt}\n```");
+                if let Some(comment) = self
+                    .comment
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    out.push_str(&format!("\nComment: {comment}"));
+                }
+                out
+            }
+        }
+    }
+}
+
+fn format_path_lines(path: &str, lines: Option<(usize, usize)>) -> String {
+    let short = path
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(path);
+    match lines {
+        Some((start, end)) if start == end => format!("{short}:{start}"),
+        Some((start, end)) => format!("{short}:{start}-{end}"),
+        None => short.to_owned(),
+    }
+}
+
+/// What a draft sends: its text as typed, its images, and any attached context references.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Prompt {
     pub text: String,
     pub images: Vec<Image>,
+    pub references: Vec<ContextReference>,
 }
 
 impl Prompt {
-    /// This prompt followed by `later`: the texts a blank line apart, the images in turn.
+    /// Returns the final text sent to the Host: formatted references (if any) followed by
+    /// the typed body.
+    pub fn assembled_text(&self) -> String {
+        if self.references.is_empty() {
+            return self.text.clone();
+        }
+        let mut parts: Vec<String> = self
+            .references
+            .iter()
+            .map(ContextReference::format_for_prompt)
+            .collect();
+        let body = self.text.trim();
+        if !body.is_empty() {
+            parts.push(body.to_owned());
+        }
+        parts.join("\n\n")
+    }
+
+    /// This prompt followed by `later`: the texts a blank line apart, the images and
+    /// references in turn.
     pub fn then(mut self, later: Prompt) -> Prompt {
         self.text = match (self.text.is_empty(), later.text.is_empty()) {
             (_, true) => self.text,
@@ -22,6 +192,7 @@ impl Prompt {
             (false, false) => format!("{}\n\n{}", self.text, later.text),
         };
         self.images.extend(later.images);
+        self.references.extend(later.references);
         self
     }
 }
@@ -101,13 +272,15 @@ pub enum Notice {
     Offline,
 }
 
-/// A conversation's composer: the draft, its images, and what the composer says of them and
-/// of what it sent.
+/// A conversation's composer: the draft, its images, its context references, and what the
+/// composer says of them and of what it sent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Composer {
     pub draft: String,
     /// Images attached to the draft, sent with it.
     pub images: Vec<Image>,
+    /// Context references (quoted messages, file snippets, review annotations) sent with the draft.
+    pub references: Vec<ContextReference>,
     /// Images on their way to the draft, read and made fit to send off the UI thread; the
     /// draft is not sent until they are in.
     pub preparing: Vec<Preparing>,
@@ -124,44 +297,53 @@ impl Composer {
     pub const EMPTY: Composer = Composer {
         draft: String::new(),
         images: Vec::new(),
+        references: Vec::new(),
         preparing: Vec::new(),
         attach_error: None,
         editing: None,
         notice: None,
     };
 
-    /// Whether the draft has nothing to send: no text but blanks, and no image.
+    /// Whether the draft has nothing to send: no text but blanks, no image, and no reference.
     pub fn is_empty(&self) -> bool {
-        self.draft.trim().is_empty() && self.images.is_empty()
+        self.draft.trim().is_empty() && self.images.is_empty() && self.references.is_empty()
     }
-    /// Takes the draft away, its text as typed and its images. Images on their way, and
-    /// what the last attach said, stay.
+    /// Takes the draft away, its text as typed, its images, and its references. Images on
+    /// their way, and what the last attach said, stay.
     pub fn take(&mut self) -> Prompt {
         Prompt {
             text: std::mem::take(&mut self.draft),
             images: std::mem::take(&mut self.images),
+            references: std::mem::take(&mut self.references),
         }
     }
     /// Puts `prompt` back in the draft, ahead of what is there: its text before the text,
-    /// its images before the images. An image that cannot be read cannot be sent again,
-    /// and stays out.
+    /// its images before the images, its references before the references. An image that
+    /// cannot be read cannot be sent again, and stays out.
     pub fn put_back(&mut self, mut prompt: Prompt) {
         prompt.images.retain(|image| image.data.is_some());
         let draft = self.take();
-        let Prompt { text, images } = prompt.then(draft);
+        let Prompt {
+            text,
+            images,
+            references,
+        } = prompt.then(draft);
         self.draft = text;
         self.images = images;
+        self.references = references;
     }
     /// Adds what was written apart in `later` (for a conversation not open yet) after what
-    /// is here: its text after the text, its images after the images. Its images on their
-    /// way come here, and so does what its last attach said.
+    /// is here: its text after the text, its images after the images, its references after
+    /// the references. Its images on their way come here, and so does what its last attach said.
     pub fn append(&mut self, later: Composer) {
         let draft = self.take().then(Prompt {
             text: later.draft,
             images: later.images,
+            references: later.references,
         });
         self.draft = draft.text;
         self.images = draft.images;
+        self.references = draft.references;
         self.preparing.extend(later.preparing);
         if later.attach_error.is_some() {
             self.attach_error = later.attach_error;
@@ -196,6 +378,7 @@ mod tests {
         composer.put_back(Prompt {
             text: "lost prompt".into(),
             images: vec![picture(1), Image::unavailable(b"gone")],
+            references: Vec::new(),
         });
         assert_eq!(composer.draft, "lost prompt\n\ntyped since");
         assert_eq!(composer.images, [picture(1), picture(2)]);
@@ -276,5 +459,54 @@ mod tests {
             error.text(Locale::Chinese),
             "每条消息最多 4 张图片\n只支持 PNG 和 JPEG：a.gif、b.webp\n无法读取 粘贴的图片：empty"
         );
+    }
+
+    #[test]
+    fn context_references_assemble_into_prompt_and_survive_put_back() {
+        let mut composer = Composer::default();
+        assert!(composer.is_empty());
+
+        let file_ref = ContextReference {
+            id: 1,
+            source: ReferenceSource::File {
+                project_root: "/repo".into(),
+                path: "src/main.rs".into(),
+                lines: Some((10, 12)),
+                is_diff: false,
+            },
+            excerpt: "fn main() {}".into(),
+            comment: None,
+        };
+        let note_ref = ContextReference {
+            id: 2,
+            source: ReferenceSource::Annotation {
+                annotation_id: 7,
+                project_root: "/repo".into(),
+                path: "src/lib.rs".into(),
+                lines: Some((4, 4)),
+                is_diff: true,
+            },
+            excerpt: "+let x = 1;".into(),
+            comment: Some("Rename x to count".into()),
+        };
+
+        composer.references.push(file_ref.clone());
+        composer.references.push(note_ref.clone());
+        assert!(!composer.is_empty());
+
+        composer.draft = "Please apply this".into();
+        let prompt = composer.take();
+        assert!(composer.is_empty());
+
+        let assembled = prompt.assembled_text();
+        assert!(assembled.contains("[File: main.rs:10-12]"));
+        assert!(assembled.contains("fn main() {}"));
+        assert!(assembled.contains("[Diff review comment: lib.rs:4]"));
+        assert!(assembled.contains("Comment: Rename x to count"));
+        assert!(assembled.ends_with("Please apply this"));
+
+        composer.put_back(prompt);
+        assert_eq!(composer.draft, "Please apply this");
+        assert_eq!(composer.references, vec![file_ref, note_ref]);
     }
 }

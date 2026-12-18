@@ -55,6 +55,12 @@ fn config() -> pb::DesktopSessionConfiguration {
                 message: "原话".into(),
             }),
         }),
+        slash_commands: vec![pb::SlashCommandOption {
+            name: "compact".into(),
+            description: "Compact history".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        }],
     }
 }
 #[test]

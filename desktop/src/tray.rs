@@ -407,6 +407,33 @@ pub enum Action {
     AttachImages(Vec<Attachment>),
     /// Takes the image at this index out of the current conversation's draft.
     RemoveDraftImage(usize),
+    /// Adds a context reference (quoted message, file snippet, or review annotation) to the
+    /// current conversation's draft.
+    AddDraftReference(crate::drafts::ContextReference),
+    /// Removes a context reference by id from the current conversation's draft.
+    RemoveDraftReference(u64),
+    /// Clears all context references from the current conversation's draft.
+    ClearDraftReferences,
+    /// Saves a new review annotation for a source file, document, or diff selection (RM-008).
+    AddReviewAnnotation {
+        project_root: String,
+        path: String,
+        lines: Option<(usize, usize)>,
+        is_diff: bool,
+        excerpt: String,
+        comment: String,
+    },
+    /// Updates the comment text of an existing review annotation.
+    UpdateReviewAnnotation {
+        id: u64,
+        comment: String,
+    },
+    /// Deletes a saved review annotation by id.
+    RemoveReviewAnnotation(u64),
+    /// Attaches a saved review annotation to the active conversation's draft.
+    AttachAnnotationToDraft(u64),
+    /// Attaches all saved review annotations to the active conversation's draft.
+    AttachAllAnnotationsToDraft,
     /// The images made ready by the [`ImageJob`](crate::state::ImageJob) `job` for the draft
     /// written under `conversation`, each under its file's name (empty for pasted pixels).
     ImagesPrepared {

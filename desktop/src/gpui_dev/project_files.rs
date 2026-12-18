@@ -12,7 +12,9 @@ use gpui_kit::{
     component::{
         ActiveTheme, Icon, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
-        scroll::Scrollbar,
+        input::{Input, InputState},
+        popover::Popover,
+        scroll::{ScrollableElement, Scrollbar},
     },
     prelude::FluentBuilder,
     *,
@@ -1020,6 +1022,7 @@ impl Browser {
                 },
             }
         };
+        let notes_bar = self.render_file_annotations_bar(path, cx);
         v_flex()
             .bg(color(palette.bg))
             .flex_1()
@@ -1027,6 +1030,7 @@ impl Browser {
             .min_h_0()
             .child(self.preview_header(Some(path), metadata, cx))
             .child(body)
+            .children(notes_bar)
             .into_any_element()
     }
 
@@ -1141,7 +1145,391 @@ impl Browser {
                 );
             }
         }
+        if let Some(path) = path
+            && let Some(owner) = self.owner.clone()
+        {
+            tools = tools.child(self.annotate_button(path, owner, cx));
+        }
         tools
+    }
+
+    fn current_selection_excerpt(&self) -> Option<(String, (usize, usize), bool)> {
+        if self.git.previewing_diff {
+            self.git
+                .patch_selection()
+                .and_then(|sel| sel.selected_excerpt())
+                .map(|(excerpt, lines)| (excerpt, lines, true))
+        } else {
+            self.text_selection
+                .as_ref()
+                .and_then(|sel| sel.selected_excerpt())
+                .map(|(excerpt, lines)| (excerpt, lines, false))
+        }
+    }
+
+    fn annotate_button(
+        &self,
+        path: &Path,
+        owner: WeakEntity<Conversation>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let locale = self.locale;
+        let browser = cx.weak_entity();
+        let project_root = self.root.to_string_lossy().into_owned();
+        let rel_path = path.to_string_lossy().into_owned();
+        let trigger = small_action_button("project-file-annotate", cx)
+            .icon(Icon::new(IconName::Pencil).size(px(13.)))
+            .label(locale.text("Annotate", "批注"));
+
+        Popover::new("project-file-annotate-popover")
+            .anchor(Anchor::BottomRight)
+            .w(px(360.))
+            .p_3()
+            .trigger(trigger)
+            .content(move |_, window, cx| {
+                let popover = cx.entity();
+                let selection = browser
+                    .upgrade()
+                    .and_then(|b| b.read(cx).current_selection_excerpt());
+                let Some((excerpt, lines, is_diff)) = selection else {
+                    return div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(locale.text(
+                            "Select lines in the file or diff view first, then click Annotate.",
+                            "请先在源码或差异视图中拖选代码，再点击「批注」。",
+                        ))
+                        .into_any_element();
+                };
+                let input = window.use_keyed_state(
+                    SharedString::from(format!(
+                        "annotate-input/{rel_path}/{}-{}",
+                        lines.0, lines.1
+                    )),
+                    cx,
+                    |window, cx| {
+                        InputState::new(window, cx)
+                            .placeholder(locale.text("Write your review comment…", "输入批注意见…"))
+                    },
+                );
+                let preview = excerpt.lines().take(8).collect::<Vec<_>>().join("\n");
+                let line_label = if lines.0 == lines.1 {
+                    format!("{rel_path}:{}", lines.0)
+                } else {
+                    format!("{rel_path}:{}-{}", lines.0, lines.1)
+                };
+
+                let save_owner = owner.clone();
+                let save_root = project_root.clone();
+                let save_path = rel_path.clone();
+                let save_excerpt = excerpt.clone();
+                let save_input = input.clone();
+                let save_popover = popover.clone();
+
+                let attach_owner = owner.clone();
+                let attach_root = project_root.clone();
+                let attach_path = rel_path.clone();
+                let attach_excerpt = excerpt.clone();
+                let attach_input = input.clone();
+                let attach_popover = popover.clone();
+
+                v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(cx.theme().foreground)
+                            .child(line_label),
+                    )
+                    .child(
+                        div()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(cx.theme().muted)
+                            .font_family(monospace_font())
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .max_h(px(120.))
+                            .overflow_y_scrollbar()
+                            .child(preview),
+                    )
+                    .child(Input::new(&input).small())
+                    .child(
+                        h_flex()
+                            .justify_end()
+                            .gap_1p5()
+                            .child(
+                                Button::new("annotate-save-only")
+                                    .xsmall()
+                                    .outline()
+                                    .label(locale.text("Save note", "保存批注"))
+                                    .on_click(move |_, window, cx| {
+                                        let comment = save_input.read(cx).value().trim().to_owned();
+                                        if comment.is_empty() {
+                                            return;
+                                        }
+                                        let _ = save_owner.update(cx, |view, cx| {
+                                            view.dispatch(
+                                                DesktopAction::AddReviewAnnotation {
+                                                    project_root: save_root.clone(),
+                                                    path: save_path.clone(),
+                                                    lines: Some(lines),
+                                                    is_diff,
+                                                    excerpt: save_excerpt.clone(),
+                                                    comment,
+                                                },
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                        save_popover.update(cx, |s, cx| s.dismiss(window, cx));
+                                    }),
+                            )
+                            .child(
+                                Button::new("annotate-save-attach")
+                                    .xsmall()
+                                    .primary()
+                                    .label(locale.text("Save & attach", "保存并加入发送区"))
+                                    .on_click(move |_, window, cx| {
+                                        let comment =
+                                            attach_input.read(cx).value().trim().to_owned();
+                                        if comment.is_empty() {
+                                            return;
+                                        }
+                                        let _ = attach_owner.update(cx, |view, cx| {
+                                            view.dispatch(
+                                                DesktopAction::AddReviewAnnotation {
+                                                    project_root: attach_root.clone(),
+                                                    path: attach_path.clone(),
+                                                    lines: Some(lines),
+                                                    is_diff,
+                                                    excerpt: attach_excerpt.clone(),
+                                                    comment,
+                                                },
+                                                window,
+                                                cx,
+                                            );
+                                            if let Some(last) =
+                                                view.state.annotations.items().last()
+                                            {
+                                                let id = last.id;
+                                                view.dispatch(
+                                                    DesktopAction::AttachAnnotationToDraft(id),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }
+                                        });
+                                        attach_popover.update(cx, |s, cx| s.dismiss(window, cx));
+                                    }),
+                            ),
+                    )
+                    .into_any_element()
+            })
+    }
+
+    fn render_file_annotations_bar(
+        &self,
+        path: &Path,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let owner = self.owner.as_ref()?.upgrade()?;
+        let root_str = self.root.to_string_lossy().into_owned();
+        let rel_str = path.to_string_lossy().into_owned();
+        let notes: Vec<_> = owner
+            .read(cx)
+            .state
+            .annotations
+            .for_file(&root_str, &rel_str)
+            .cloned()
+            .collect();
+        if notes.is_empty() {
+            return None;
+        }
+        let locale = self.locale;
+        let palette = palette(cx);
+        let owner_weak = owner.downgrade();
+        let all_owner = owner_weak.clone();
+
+        Some(
+            v_flex()
+                .flex_none()
+                .border_t_1()
+                .border_color(color(palette.border))
+                .bg(color(palette.group))
+                .px_4()
+                .py_2()
+                .gap_1p5()
+                .max_h(px(160.))
+                .overflow_y_scrollbar()
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(color(palette.muted))
+                                .child(match locale {
+                                    Locale::English => format!("Review notes ({})", notes.len()),
+                                    Locale::Chinese => format!("本文件批注 ({})", notes.len()),
+                                }),
+                        )
+                        .child(
+                            Button::new("file-notes-attach-all")
+                                .xsmall()
+                                .outline()
+                                .label(locale.text("Attach all to composer", "全部加入发送区"))
+                                .on_click(move |_, window, cx| {
+                                    let _ = all_owner.update(cx, |view, cx| {
+                                        view.dispatch(
+                                            DesktopAction::AttachAllAnnotationsToDraft,
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                }),
+                        ),
+                )
+                .children(notes.into_iter().map(|note| {
+                    let note_id = note.id;
+                    let line_tag = match note.lines {
+                        Some((s, e)) if s == e => format!("L{s}"),
+                        Some((s, e)) => format!("L{s}-{e}"),
+                        None => String::new(),
+                    };
+                    let attach_owner = owner_weak.clone();
+                    let delete_owner = owner_weak.clone();
+                    let edit_owner = owner_weak.clone();
+                    let current_comment = note.comment.clone();
+
+                    h_flex()
+                        .id(SharedString::from(format!("file-note-row/{note_id}")))
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(cx.theme().background)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .when(!line_tag.is_empty(), |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .font_family(monospace_font())
+                                    .text_xs()
+                                    .text_color(cx.theme().primary)
+                                    .child(line_tag),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_xs()
+                                .truncate()
+                                .text_color(cx.theme().foreground)
+                                .child(note.comment.clone()),
+                        )
+                        .child(
+                            Popover::new(SharedString::from(format!("edit-note-pop/{note_id}")))
+                                .anchor(Anchor::TopRight)
+                                .w(px(300.))
+                                .p_2()
+                                .trigger(
+                                    Button::new(SharedString::from(format!("edit-note/{note_id}")))
+                                        .xsmall()
+                                        .ghost()
+                                        .icon(IconName::Pencil)
+                                        .tooltip(locale.text("Edit note", "编辑批注")),
+                                )
+                                .content(move |_, window, cx| {
+                                    let popover = cx.entity();
+                                    let initial = current_comment.clone();
+                                    let input = window.use_keyed_state(
+                                        SharedString::from(format!("edit-note-input/{note_id}")),
+                                        cx,
+                                        |window, cx| {
+                                            InputState::new(window, cx).default_value(initial)
+                                        },
+                                    );
+                                    let save_owner = edit_owner.clone();
+                                    let save_input = input.clone();
+                                    v_flex()
+                                        .gap_2()
+                                        .child(Input::new(&input).small())
+                                        .child(
+                                            h_flex().justify_end().child(
+                                                Button::new(SharedString::from(format!(
+                                                    "save-edit-note/{note_id}"
+                                                )))
+                                                .xsmall()
+                                                .primary()
+                                                .label(locale.text("Save", "保存"))
+                                                .on_click(move |_, window, cx| {
+                                                    let updated = save_input
+                                                        .read(cx)
+                                                        .value()
+                                                        .trim()
+                                                        .to_owned();
+                                                    if updated.is_empty() {
+                                                        return;
+                                                    }
+                                                    let _ = save_owner.update(cx, |view, cx| {
+                                                        view.dispatch(
+                                                            DesktopAction::UpdateReviewAnnotation {
+                                                                id: note_id,
+                                                                comment: updated,
+                                                            },
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    });
+                                                    popover
+                                                        .update(cx, |s, cx| s.dismiss(window, cx));
+                                                }),
+                                            ),
+                                        )
+                                        .into_any_element()
+                                }),
+                        )
+                        .child(
+                            Button::new(SharedString::from(format!("attach-note/{note_id}")))
+                                .xsmall()
+                                .ghost()
+                                .label(locale.text("Attach", "加入发送区"))
+                                .on_click(move |_, window, cx| {
+                                    let _ = attach_owner.update(cx, |view, cx| {
+                                        view.dispatch(
+                                            DesktopAction::AttachAnnotationToDraft(note_id),
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                }),
+                        )
+                        .child(
+                            Button::new(SharedString::from(format!("remove-note/{note_id}")))
+                                .xsmall()
+                                .ghost()
+                                .icon(IconName::X)
+                                .accessibility_label(locale.text("Delete note", "删除批注"))
+                                .on_click(move |_, window, cx| {
+                                    let _ = delete_owner.update(cx, |view, cx| {
+                                        view.dispatch(
+                                            DesktopAction::RemoveReviewAnnotation(note_id),
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                }),
+                        )
+                }))
+                .into_any_element(),
+        )
     }
 }
 

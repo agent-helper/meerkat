@@ -3320,6 +3320,17 @@ pub struct DesktopResumeQueue {
     #[prost(uint64, tag = "2")]
     pub expected_revision: u64,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SlashCommandOption {
+    #[prost(string, tag = "1")]
+    pub name: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub description: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub argument_hint: ::prost::alloc::string::String,
+    #[prost(bool, tag = "4")]
+    pub builtin: bool,
+}
 /// 当前配置与待生效配置分开；请求 accepted 不等于已生效。
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DesktopSessionConfiguration {
@@ -3335,6 +3346,8 @@ pub struct DesktopSessionConfiguration {
     pub model: ::core::option::Option<Model>,
     #[prost(message, optional, tag = "6")]
     pub effort: ::core::option::Option<Effort>,
+    #[prost(message, repeated, tag = "7")]
+    pub slash_commands: ::prost::alloc::vec::Vec<SlashCommandOption>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DesktopReadSessionConfiguration {

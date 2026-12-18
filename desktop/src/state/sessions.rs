@@ -200,6 +200,7 @@ pub struct Chat {
     pub composers: HashMap<Selection, Composer>,
     pub drafts: BTreeMap<DraftId, NewSession>,
     next_draft: u64,
+    pub(super) next_reference: u64,
     /// The sessions whose resources are watched (every pane of the tab shown), with the keys
     /// asked.
     watched: Vec<(HostId, Vec<ResourceKey>)>,
@@ -1672,7 +1673,7 @@ impl State {
             return self.upload(sending, image, upload_id, sha256, 0, uploaded);
         }
         let input = SubmittedPrompt {
-            text: sending.prompt.text.clone(),
+            text: sending.prompt.assembled_text(),
             attachments: uploaded,
         };
         let operation = match &sending.what {

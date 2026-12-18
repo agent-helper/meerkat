@@ -468,6 +468,7 @@ impl Job {
                             result = AntigravityAdapter::connect(&runtime.executable, &self.cwd, &self.start, self.context.clone()) => result?,
                         };
                         emit(Update::Bound { context: self.context.clone(), native_id:adapter.session_id.clone(), daemon:false });
+                        emit(Update::SlashCommands { context: self.context.clone(), commands: adapter.slash_commands() });
                         let reject_input = |commands: &mut mpsc::Receiver<Command>, error: &str| {
                             let input = std::iter::from_fn(|| commands.try_recv().ok()).find_map(|command| match command {
                                 Command::Send(prompt) | Command::RemoteSend { prompt, .. } => Some(prompt),
@@ -571,6 +572,7 @@ impl Job {
                         if let Ok(read) = adapter.commands().config_requirements().await {
                             emit(Update::Requirements { context: self.context.clone(), requirements: read["requirements"].clone() });
                         }
+                        emit(Update::SlashCommands { context: self.context.clone(), commands: adapter.slash_commands() });
                         Backend::Codex(Box::new(adapter))
                     },
                     Provider::Claude => {
@@ -614,6 +616,7 @@ impl Job {
                         let adapter = ClaudeAdapter::connect(options, self.context.clone()).await.map_err(|e| e.to_string())?;
                         emit(Update::Spawned { context: self.context.clone(), pid: adapter.pid() });
                         emit(Update::Models { context: self.context.clone(), models: adapter.models() });
+                        emit(Update::SlashCommands { context: self.context.clone(), commands: adapter.slash_commands() });
                         Backend::Claude(Box::new(adapter))
                     },
                 };

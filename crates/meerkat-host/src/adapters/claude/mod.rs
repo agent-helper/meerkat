@@ -19,6 +19,94 @@ pub const CAPABILITIES: &[&str] = &[
     "model",
 ];
 
+/// Builtin slash commands hidden from the GUI menu because they either duplicate
+/// GUI controls whose state Host tracks or only work in interactive terminal mode.
+const HIDDEN_CLAUDE_COMMANDS: &[&str] = &[
+    "model",
+    "permissions",
+    "clear",
+    "resume",
+    "exit",
+    "quit",
+    "help",
+    "vim",
+    "theme",
+    "login",
+    "logout",
+];
+
+/// Baseline slash commands offered for Claude Code before a live process reports its full
+/// `initialize.commands` list (which adds workspace skills and plugin commands).
+pub fn default_slash_commands() -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    use meerkat_protocol::view::SlashCommandOption;
+    vec![
+        SlashCommandOption {
+            name: "compact".into(),
+            description: "Compact conversation history to free context".into(),
+            argument_hint: "[instructions]".into(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "review".into(),
+            description: "Review code changes".into(),
+            argument_hint: "[target]".into(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "init".into(),
+            description: "Initialize project instructions (CLAUDE.md)".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "context".into(),
+            description: "Inspect current context usage".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "cost".into(),
+            description: "Show token and cost summary".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        },
+    ]
+}
+
+/// Slash commands reported in Claude Code's `initialize` response (`commands` array).
+pub fn slash_commands(info: &Value) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    use meerkat_protocol::view::SlashCommandOption;
+    let rows = info["commands"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let parsed: Vec<_> = rows
+        .iter()
+        .filter_map(|row| {
+            let raw_name = row["name"].as_str()?;
+            let name = raw_name.trim().trim_start_matches('/');
+            if name.is_empty() || HIDDEN_CLAUDE_COMMANDS.contains(&name) {
+                return None;
+            }
+            Some(SlashCommandOption {
+                name: name.to_owned(),
+                description: row["description"].as_str().unwrap_or_default().to_owned(),
+                argument_hint: row["argumentHint"]
+                    .as_str()
+                    .or_else(|| row["argument_hint"].as_str())
+                    .unwrap_or_default()
+                    .to_owned(),
+                builtin: row["builtin"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect();
+    if parsed.is_empty() {
+        default_slash_commands()
+    } else {
+        parsed
+    }
+}
+
 /// The models an `initialize` answer offers, in its order; disabled ones are left out.
 pub fn models(info: &Value) -> Vec<ModelOption> {
     let rows = info["models"].as_array().map(Vec::as_slice).unwrap_or(&[]);
@@ -393,6 +481,9 @@ impl ClaudeAdapter {
     pub fn models(&self) -> Vec<ModelOption> {
         models(self.client.server_info())
     }
+    pub fn slash_commands(&self) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+        slash_commands(self.client.server_info())
+    }
     /// The CLI's process id, as Claude Code's session registry lists it.
     pub fn pid(&self) -> u32 {
         self.client.pid()
@@ -622,5 +713,23 @@ mod tests {
         assert!(
             matches!(mapper.map(Event::ApprovalCancelled{token}),ProviderEvent::ApprovalCancelled{id:cancelled,..} if cancelled==id)
         );
+    }
+
+    #[test]
+    fn slash_commands_parses_initialize_payload_and_hides_gui_conflicts() {
+        let info = serde_json::json!({
+            "commands": [
+                {"name": "model", "description": "Switch model", "builtin": true},
+                {"name": "/compact", "description": "Compact history", "argumentHint": "[note]", "builtin": true},
+                {"name": "my-skill", "description": "Custom skill", "builtin": false}
+            ]
+        });
+        let cmds = slash_commands(&info);
+        assert_eq!(cmds.len(), 2);
+        assert_eq!(cmds[0].name, "compact");
+        assert_eq!(cmds[0].argument_hint, "[note]");
+        assert!(cmds[0].builtin);
+        assert_eq!(cmds[1].name, "my-skill");
+        assert!(!cmds[1].builtin);
     }
 }

@@ -396,6 +396,76 @@ impl CodexCommands {
             .await
     }
 }
+/// Baseline slash commands supported by Codex in Meerkat (RM-004).
+pub fn default_slash_commands() -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    use meerkat_protocol::view::SlashCommandOption;
+    vec![
+        SlashCommandOption {
+            name: "compact".into(),
+            description: "Compact conversation history to free context".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "review".into(),
+            description: "Review uncommitted changes or custom instructions".into(),
+            argument_hint: "[instructions]".into(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "rename".into(),
+            description: "Rename the current session".into(),
+            argument_hint: "<name>".into(),
+            builtin: true,
+        },
+        SlashCommandOption {
+            name: "init".into(),
+            description: "Create or update AGENTS.md for this repository".into(),
+            argument_hint: String::new(),
+            builtin: true,
+        },
+    ]
+}
+
+/// Parses Codex `skills/list` JSON response into `(name, description, path)` entries.
+pub fn parse_skills(value: &Value) -> Vec<(String, String, String)> {
+    let rows = value["data"]
+        .as_array()
+        .or_else(|| value["skills"].as_array())
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    rows.iter()
+        .filter_map(|row| {
+            let name = row["name"].as_str()?.trim();
+            let path = row["path"].as_str()?.trim();
+            if name.is_empty() || path.is_empty() {
+                return None;
+            }
+            let description = row["description"].as_str().unwrap_or_default().to_owned();
+            Some((name.to_owned(), description, path.to_owned()))
+        })
+        .collect()
+}
+
+/// Splits a leading `/command [args]` line if present.
+pub(crate) fn parse_slash_invocation(text: &str) -> Option<(&str, &str)> {
+    let trimmed = text.trim();
+    let rest = trimmed.strip_prefix('/')?;
+    let mut parts = rest.splitn(2, char::is_whitespace);
+    let name = parts.next()?.trim();
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'))
+    {
+        return None;
+    }
+    let args = parts.next().map(str::trim).unwrap_or("");
+    Some((name, args))
+}
+
+const CODEX_INIT_PROMPT: &str = "Generate a concise AGENTS.md file at the repository root summarizing project structure, build/test commands, and key coding conventions for AI agents.";
+
 /// Explicitly constructed by a Host runtime. GUI startup never creates this adapter.
 pub struct CodexAdapter {
     client: Client,
@@ -404,6 +474,7 @@ pub struct CodexAdapter {
     /// `PermissionChanged`, `ModelChanged` and `EffortChanged` to deliver next: the
     /// thread's own at first, then those that follow the message reporting them.
     queued: VecDeque<ProviderEvent>,
+    skills: Vec<(String, String, String)>,
 }
 impl CodexAdapter {
     /// Resolve and probe the current installation for each new owned process.
@@ -436,12 +507,33 @@ impl CodexAdapter {
             .chain(model(settings, &context))
             .chain(effort(settings, &context))
             .collect();
+        let skills = client
+            .list_skills()
+            .await
+            .ok()
+            .map(|value| parse_skills(&value))
+            .unwrap_or_default();
         Ok(Self {
             client,
             events,
             mapper: CodexEventMapper::new(context),
             queued,
+            skills,
         })
+    }
+    pub fn slash_commands(&self) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+        let mut commands = default_slash_commands();
+        for (name, description, _) in &self.skills {
+            if !commands.iter().any(|c| c.name == *name) {
+                commands.push(meerkat_protocol::view::SlashCommandOption {
+                    name: name.clone(),
+                    description: description.clone(),
+                    argument_hint: String::new(),
+                    builtin: false,
+                });
+            }
+        }
+        commands
     }
     pub fn thread_id(&self) -> &str {
         self.client.thread_id()
@@ -476,6 +568,53 @@ impl CodexAdapter {
         self.client.send_content(content).await
     }
     pub async fn send_text(&self, text: String) -> Result<(), SdkError> {
+        if let Some((name, args)) = parse_slash_invocation(&text) {
+            match name {
+                "compact" => {
+                    self.client.compact(self.thread_id()).await?;
+                    return Ok(());
+                }
+                "review" => {
+                    let target = if args.is_empty() {
+                        serde_json::json!({"type": "uncommittedChanges"})
+                    } else {
+                        serde_json::json!({"type": "custom", "instructions": args})
+                    };
+                    self.client.review(self.thread_id(), target).await?;
+                    return Ok(());
+                }
+                "rename" if !args.is_empty() => {
+                    self.client.rename(self.thread_id(), args).await?;
+                    return Ok(());
+                }
+                "init" => {
+                    let prompt = if args.is_empty() {
+                        CODEX_INIT_PROMPT.to_owned()
+                    } else {
+                        format!("{CODEX_INIT_PROMPT}\n\nAdditional instructions: {args}")
+                    };
+                    return self.client.send_text(prompt).await;
+                }
+                other => {
+                    if let Some((skill_name, _, path)) =
+                        self.skills.iter().find(|(n, _, _)| n == other)
+                    {
+                        let mut content = vec![serde_json::json!({
+                            "type": "skill",
+                            "name": skill_name,
+                            "path": path,
+                        })];
+                        if !args.is_empty() {
+                            content.push(serde_json::json!({
+                                "type": "text",
+                                "text": args,
+                            }));
+                        }
+                        return self.client.send_content(content).await;
+                    }
+                }
+            }
+        }
         self.client.send_text(text).await
     }
     /// See [`CodexCommands::steer_content`].
@@ -633,5 +772,26 @@ mod tests {
             Some(ProviderEvent::EffortChanged { effort: None, .. })
         ));
         assert!(mapper.effort(&update(json!({"model":"gpt-b"}))).is_none());
+    }
+
+    #[test]
+    fn parses_slash_invocations_and_skills_list() {
+        assert_eq!(parse_slash_invocation("/compact"), Some(("compact", "")));
+        assert_eq!(
+            parse_slash_invocation("  /rename  Fix auth bug  "),
+            Some(("rename", "Fix auth bug"))
+        );
+        assert_eq!(parse_slash_invocation("not a command"), None);
+        assert_eq!(parse_slash_invocation("/"), None);
+
+        let skills = parse_skills(&serde_json::json!({
+            "data": [
+                {"name": "deploy", "description": "Deploy staging", "path": "/repo/.codex/skills/deploy/SKILL.md"},
+                {"name": "", "path": "/ignored"}
+            ]
+        }));
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].0, "deploy");
+        assert_eq!(skills[0].1, "Deploy staging");
     }
 }

@@ -198,6 +198,33 @@ async fn setup_call(
     }
 }
 
+pub(crate) fn default_slash_commands() -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    Vec::new()
+}
+
+fn parse_available_commands(update: &Value) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+    let rows = update["availableCommands"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    rows.iter()
+        .filter_map(|row| {
+            let name = row["name"].as_str()?.trim().trim_start_matches('/');
+            if name.is_empty() {
+                return None;
+            }
+            let description = row["description"].as_str().unwrap_or_default().to_owned();
+            let argument_hint = row["input"]["hint"].as_str().unwrap_or_default().to_owned();
+            Some(meerkat_protocol::view::SlashCommandOption {
+                name: name.to_owned(),
+                description,
+                argument_hint,
+                builtin: false,
+            })
+        })
+        .collect()
+}
+
 pub(crate) struct AntigravityAdapter {
     io: Transport,
     pub session_id: String,
@@ -212,6 +239,7 @@ pub(crate) struct AntigravityAdapter {
     cancel_deadline: Option<tokio::time::Instant>,
     approvals: HashMap<ApprovalId, (Value, Value)>,
     pending: VecDeque<ProviderEvent>,
+    slash_commands: Vec<meerkat_protocol::view::SlashCommandOption>,
 }
 
 impl AntigravityAdapter {
@@ -258,6 +286,10 @@ impl AntigravityAdapter {
                 }
             };
             let mut snapshots: HashMap<String, VecDeque<ProviderEvent>> = HashMap::new();
+            let mut command_snapshots: HashMap<
+                String,
+                Vec<meerkat_protocol::view::SlashCommandOption>,
+            > = HashMap::new();
             let session = setup_call(&mut io, 2, method, params, |frame| {
                 if frame["method"] != "session/update" {
                     return;
@@ -266,6 +298,11 @@ impl AntigravityAdapter {
                 let Some(id) = params["sessionId"].as_str() else {
                     return;
                 };
+                if params["update"]["sessionUpdate"].as_str() == Some("available_commands_update") {
+                    command_snapshots
+                        .insert(id.to_owned(), parse_available_commands(&params["update"]));
+                    return;
+                }
                 let updates = match params["update"]["sessionUpdate"].as_str() {
                     Some("config_option_update" | "current_mode_update") => {
                         settings(&params["update"], &context, &[])
@@ -305,6 +342,7 @@ impl AntigravityAdapter {
                 pending.retain(|old| std::mem::discriminant(old) != std::mem::discriminant(&event));
                 pending.push_back(event);
             }
+            let slash_commands = command_snapshots.remove(&session_id).unwrap_or_default();
             Ok::<_, String>((
                 session_id,
                 pending,
@@ -312,9 +350,10 @@ impl AntigravityAdapter {
                 resume || load,
                 caps["promptCapabilities"]["image"] == true,
                 caps["sessionCapabilities"]["close"].is_object(),
+                slash_commands,
             ))
         };
-        let (session_id, pending, model_ids, resumable, images, supports_close) =
+        let (session_id, pending, model_ids, resumable, images, supports_close, slash_commands) =
             tokio::time::timeout(Duration::from_secs(30), setup)
                 .await
                 .map_err(|_| "Antigravity ACP session setup timed out")??;
@@ -332,7 +371,12 @@ impl AntigravityAdapter {
             cancel_deadline: None,
             approvals: HashMap::new(),
             pending,
+            slash_commands,
         })
+    }
+
+    pub fn slash_commands(&self) -> Vec<meerkat_protocol::view::SlashCommandOption> {
+        self.slash_commands.clone()
     }
 
     /// Wait for the matching acknowledgement before the worker can send another prompt.

@@ -223,6 +223,37 @@ impl From<EffortSetting> for pb::Effort {
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlashCommandOption {
+    pub name: String,
+    pub description: String,
+    pub argument_hint: String,
+    pub builtin: bool,
+}
+impl TryFrom<pb::SlashCommandOption> for SlashCommandOption {
+    type Error = ProtocolError;
+    fn try_from(v: pb::SlashCommandOption) -> Result<Self, Self::Error> {
+        if v.name.is_empty() {
+            return Err(ProtocolError::InvalidField("slash_command.name"));
+        }
+        Ok(Self {
+            name: v.name,
+            description: v.description,
+            argument_hint: v.argument_hint,
+            builtin: v.builtin,
+        })
+    }
+}
+impl From<SlashCommandOption> for pb::SlashCommandOption {
+    fn from(v: SlashCommandOption) -> Self {
+        Self {
+            name: v.name,
+            description: v.description,
+            argument_hint: v.argument_hint,
+            builtin: v.builtin,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionConfiguration {
     pub identity: HostIdentity,
     pub session: SessionAddress,
@@ -230,6 +261,7 @@ pub struct SessionConfiguration {
     pub permission: PermissionSetting,
     pub model: ModelSetting,
     pub effort: EffortSetting,
+    pub slash_commands: Vec<SlashCommandOption>,
 }
 impl TryFrom<pb::DesktopSessionConfiguration> for SessionConfiguration {
     type Error = ProtocolError;
@@ -256,6 +288,11 @@ impl TryFrom<pb::DesktopSessionConfiguration> for SessionConfiguration {
                 .effort
                 .ok_or(ProtocolError::InvalidField("effort"))?
                 .try_into()?,
+            slash_commands: v
+                .slash_commands
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, _>>()?,
         })
     }
 }
@@ -268,6 +305,7 @@ impl From<SessionConfiguration> for pb::DesktopSessionConfiguration {
             permission: Some(v.permission.into()),
             model: Some(v.model.into()),
             effort: Some(v.effort.into()),
+            slash_commands: v.slash_commands.into_iter().map(Into::into).collect(),
         }
     }
 }

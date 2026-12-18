@@ -28,6 +28,21 @@ impl Selection {
         a.min(b)..a.max(b)
     }
 
+    /// Returns the currently selected excerpt and its 1-based inclusive line range, if non-empty.
+    pub(super) fn selected_excerpt(&self) -> Option<(String, (usize, usize))> {
+        let range = self.range();
+        if range.is_empty() || range.end > self.text.len() {
+            return None;
+        }
+        let excerpt = self.text[range.clone()].to_owned();
+        if excerpt.trim().is_empty() {
+            return None;
+        }
+        let start_line = self.text[..range.start].matches('\n').count() + 1;
+        let end_line = self.text[..range.end].matches('\n').count() + 1;
+        Some((excerpt, (start_line, end_line.max(start_line))))
+    }
+
     pub(super) fn surface(self: &Rc<Self>, surface: Div) -> Div {
         let selection = self.clone();
         let release = self.clone();
