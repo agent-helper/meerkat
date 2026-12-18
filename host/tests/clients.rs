@@ -304,14 +304,23 @@ fn shared_execution(provider: Provider) {
     });
     assert!(served.running(), "the Host process still runs");
     assert_eq!(served.pid(), pid);
+    let deadline = std::time::Instant::now() + STOP_WITHIN;
     served.signal(libc::SIGTERM);
     let (status, stderr) = served.wait(STOP_WITHIN);
     assert_eq!(status.code(), Some(0), "{stderr}");
-    assert_eq!(
-        support::processes_in(&sandbox.root),
-        Vec::<String>::new(),
-        "the fake Agent went with the Host"
-    );
+    // Linux may schedule a probe or ACP peer to finish handling EOF after
+    // waitpid returns for the Host. Keep both within the same shutdown budget.
+    loop {
+        let remaining = support::processes_in(&sandbox.root);
+        if remaining.is_empty() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "fake Agent still running after Host shutdown: {remaining:?}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
     if provider == Provider::Antigravity {
         let restarted = sandbox.serve();
         rt.block_on(async {
