@@ -604,6 +604,7 @@ impl State {
     pub fn take_worker_commands(&mut self) -> Vec<crate::hosts::WorkerCommand> {
         self.hosts.take_commands()
     }
+    #[cfg(any(target_os = "macos", test))]
     pub fn operation_windows_open(&self) -> bool {
         self.chat_open || self.settings_open
     }

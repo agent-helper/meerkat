@@ -631,6 +631,7 @@ mod tests {
             });
     }
 
+    #[cfg(unix)]
     fn only_empty(root: &Path) -> bool {
         !root.exists() || std::fs::read_dir(root).unwrap().next().is_none()
     }

@@ -10,126 +10,45 @@ use windows::{
         UI::{
             Input::KeyboardAndMouse::GetActiveWindow,
             Shell::{
-                Common::COMDLG_FILTERSPEC, FILEOPENDIALOGOPTIONS, FOS_ALLOWMULTISELECT,
-                FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog,
-                IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+                FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog,
+                IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
             },
         },
     },
-    core::{HRESULT, HSTRING, Result, w},
+    core::{HRESULT, HSTRING, Result},
 };
-
-/// A folder chosen in the system's folder picker, which can also make one; it starts in
-/// `start` and confirms with `prompt`. `None` when cancelled. Modal to the active window:
-/// the picker is closed on return.
-pub fn choose_folder(start: Option<&Path>, prompt: &str) -> Option<PathBuf> {
-    let picker = Picker {
-        options: FOS_PICKFOLDERS,
-        start,
-        title: None,
-        prompt,
-        types: &[],
-    };
-    picker.run("Folder picker").into_iter().next()
-}
 
 /// A file chosen in the system's file picker, titled `message` (the picker has no line
 /// for one); a shortcut (`.lnk`) gives the file it points to. Starts in `start`, confirms
 /// with `prompt`, and is `None` when cancelled. Modal.
 pub fn choose_file(start: Option<&Path>, message: &str, prompt: &str) -> Option<PathBuf> {
-    let picker = Picker {
-        options: FOS_FILEMUSTEXIST,
-        start,
-        title: Some(message),
-        prompt,
-        types: &[],
-    };
-    picker.run("File picker").into_iter().next()
-}
-
-/// The PNG and JPEG images chosen in the system's file picker, several at once, confirmed
-/// with `prompt`; none when cancelled. Modal.
-pub fn choose_images(prompt: &str) -> Vec<PathBuf> {
-    let images = COMDLG_FILTERSPEC {
-        pszName: w!("PNG, JPEG"),
-        pszSpec: w!("*.png;*.jpg;*.jpeg"),
-    };
-    choose_image_files(prompt, images)
-}
-
-pub fn choose_sprite_frames(prompt: &str) -> Vec<PathBuf> {
-    choose_image_files(
-        prompt,
-        COMDLG_FILTERSPEC {
-            pszName: w!("PNG, APNG, GIF"),
-            pszSpec: w!("*.png;*.apng;*.gif"),
-        },
-    )
-}
-
-fn choose_image_files(prompt: &str, images: COMDLG_FILTERSPEC) -> Vec<PathBuf> {
-    let picker = Picker {
-        options: FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
-        start: None,
-        title: None,
-        prompt,
-        types: &[images],
-    };
-    picker.run("Image picker")
-}
-
-/// One open dialog: what it picks (`options`, on top of file-system items only), where it
-/// starts, its title, its confirming button and the file types it offers.
-struct Picker<'a> {
-    options: FILEOPENDIALOGOPTIONS,
-    start: Option<&'a Path>,
-    title: Option<&'a str>,
-    prompt: &'a str,
-    types: &'a [COMDLG_FILTERSPEC],
-}
-
-impl Picker<'_> {
-    /// What was chosen; nothing when cancelled or when the dialog fails, which `what`
-    /// names in the log.
-    fn run(&self, what: &str) -> Vec<PathBuf> {
-        // Outlives the dialog's objects, all released when `pick` returns.
-        let _com = Com::join();
-        // SAFETY: COM is initialized on this, the UI thread, while the dialog lives.
-        match unsafe { self.pick() } {
-            Ok(paths) => paths,
-            Err(error) if error.code() == HRESULT::from(ERROR_CANCELLED) => Vec::new(),
-            Err(error) => {
-                log::warn!("{what} failed: {error}");
-                Vec::new()
-            }
+    let _com = Com::join();
+    // SAFETY: COM stays initialized until the dialog and its objects are released.
+    match unsafe { pick_file(start, message, prompt) } {
+        Ok(path) => Some(path),
+        Err(error) if error.code() == HRESULT::from(ERROR_CANCELLED) => None,
+        Err(error) => {
+            log::warn!("File picker failed: {error}");
+            None
         }
     }
+}
 
-    unsafe fn pick(&self) -> Result<Vec<PathBuf>> {
-        unsafe {
-            let dialog: IFileOpenDialog =
-                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-            dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | self.options)?;
-            if let Some(title) = self.title {
-                dialog.SetTitle(&HSTRING::from(title))?;
-            }
-            if !self.types.is_empty() {
-                dialog.SetFileTypes(self.types)?;
-            }
-            dialog.SetOkButtonLabel(&HSTRING::from(self.prompt))?;
-            // A start gone since opens where the picker was last.
-            if let Some(start) = self.start
-                && let Ok(folder) =
-                    SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(start), None)
-            {
-                dialog.SetFolder(&folder)?;
-            }
-            dialog.Show(Some(GetActiveWindow()))?;
-            let chosen = dialog.GetResults()?;
-            (0..chosen.GetCount()?)
-                .map(|index| path_of(&chosen.GetItemAt(index)?))
-                .collect()
+unsafe fn pick_file(start: Option<&Path>, message: &str, prompt: &str) -> Result<PathBuf> {
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+        dialog.SetTitle(&HSTRING::from(message))?;
+        dialog.SetOkButtonLabel(&HSTRING::from(prompt))?;
+        if let Some(start) = start
+            && let Ok(folder) =
+                SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(start), None)
+        {
+            dialog.SetFolder(&folder)?;
         }
+        dialog.Show(Some(GetActiveWindow()))?;
+        path_of(&dialog.GetResult()?)
     }
 }
 
