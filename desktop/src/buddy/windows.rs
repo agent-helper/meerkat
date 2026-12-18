@@ -576,7 +576,7 @@ impl Scan {
                     .Advertisement()
                     .and_then(|advertisement| advertisement.LocalName())
                     .unwrap_or_default()
-                    .to_string();
+                    .to_string_lossy();
                 let name = if name.is_empty() {
                     format!("Hey Buddy · {:04X}", address.address & 0xffff)
                 } else {
@@ -591,6 +591,7 @@ impl Scan {
     fn listen(
         on_device: impl Fn(DeviceAddress, &BluetoothLEAdvertisementReceivedEventArgs) -> WinResult<()>
         + Send
+        + Sync
         + 'static,
     ) -> WinResult<Self> {
         let (stopped, receiver) = mpsc::channel(1);

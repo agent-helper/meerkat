@@ -97,7 +97,7 @@ impl Picker<'_> {
         // SAFETY: COM is initialized on this, the UI thread, while the dialog lives.
         match unsafe { self.pick() } {
             Ok(paths) => paths,
-            Err(error) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Vec::new(),
+            Err(error) if error.code() == HRESULT::from(ERROR_CANCELLED) => Vec::new(),
             Err(error) => {
                 log::warn!("{what} failed: {error}");
                 Vec::new()

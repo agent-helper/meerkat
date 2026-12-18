@@ -32,9 +32,9 @@ meerkat-protocol = { path = "../crates/meerkat-protocol" }
 # Finding, downloading and verifying a Host release (`host_package`).
 meerkat-release = { path = "../crates/meerkat-release" }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
-# This revision uses the official standalone GPUI 0.3.0 crates.
+# Keep GPUI aligned with GPUI Kit and the workspace patch.
 gpui = "=0.3.0"
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit.git", rev = "3cd7ee629fb3cf90a22ee81a51631d3cb9328a57", features = ["syntect"] }
+gpui-kit = { version = "=1.0.0", features = ["syntect"] }
 # Desktop ships on macOS and Windows. The optional GTK backend is unused.
 tray-icon = { version = "0.28.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif"] }
@@ -88,7 +88,7 @@ windows = { version = "0.101.0", features = [
 [dev-dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
 # Enable headless GPUI accessibility regression tests.
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit.git", rev = "3cd7ee629fb3cf90a22ee81a51631d3cb9328a57", features = ["test-support"] }
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 meerkat-host = { path = "../crates/meerkat-host" }
 # Tests only: the fake Host service's in-memory streams (`hosts/fake.rs`).
 tokio = { workspace = true, features = ["io-util", "sync", "rt"] }
