@@ -5,9 +5,23 @@ if [ "$1" = antigravity ]; then provider=antigravity; fi
 sock="${MEERKAT_LINK_SOCKET:-$(dirname "$0")/../link.sock}"
 if [ ! -S "$sock" ]; then cat >/dev/null; exit 0; fi
 # macOS ships Perl and JSON::PP. Keep tool results out of the local socket.
-# Preserve the original transport when Perl is not installed.
+# Minimal Linux installations may ship Perl without JSON::PP.
 compact() {
-  if [ ! -x /usr/bin/perl ]; then cat; return; fi
+  if [ "$(uname -s)" = Linux ] && [ -x /usr/bin/python3 ]; then
+    /usr/bin/python3 -I -c '
+import json, sys
+event = json.load(sys.stdin.buffer)
+for key in ("tool_response", "lastUserInput", "transcriptPath"):
+    event.pop(key, None)
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+if "tool_input" in event and len(encode(event["tool_input"])) > 16384:
+    event["tool_input"] = {"truncated": True}
+sys.stdout.buffer.write(encode(event))
+' 2>/dev/null
+    return
+  fi
+  if [ ! -x /usr/bin/perl ]; then cat >/dev/null; return; fi
   /usr/bin/perl -MJSON::PP -0777 -e '
     my $event = decode_json(<>);
     delete @$event{qw(tool_response lastUserInput transcriptPath)};

@@ -39,8 +39,8 @@ fn entry(dir: &Path) -> Result<Value, String> {
 }
 
 pub fn configure_antigravity(dir: &Path, file: &Path, install: bool) -> Result<(), String> {
-    if !cfg!(any(windows, target_os = "macos")) {
-        return Err("Antigravity hooks require Windows or macOS".into());
+    if !cfg!(any(target_os = "macos", target_os = "linux", windows)) {
+        return Err("Antigravity hooks require Windows, macOS or Linux".into());
     }
     if !dir.is_absolute() || file.file_name().is_none_or(|s| s != "hooks.json") {
         return Err("Expected an absolute config directory and a hooks.json file".into());
@@ -113,7 +113,7 @@ pub struct HookHealth {
     pub forwarder: &'static str,
 }
 impl HookHealth {
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(crate) fn record(&mut self, name: &str, at: u64) {
         // Never retain free-form fields supplied by an Agent.
         let label = match name {
@@ -180,7 +180,7 @@ pub fn hook_health(dir: &Path, file: &Path, codex: &Path) -> String {
     format!("{report:#}")
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[test]
 fn install_remove_preserves_unrelated_entries_and_refuses_conflicts() {
     let temp = tempfile::tempdir().unwrap();

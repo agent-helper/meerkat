@@ -253,7 +253,7 @@ fn unsupported_integrations_are_not_checked() {
     let mut core = HostCore::new(fixtures::options(dir.path()));
     assert_eq!(
         core.integrations_supported,
-        [cfg!(any(target_os = "macos", windows)); Agent::ALL.len()]
+        [cfg!(any(target_os = "macos", target_os = "linux", windows)); Agent::ALL.len()]
     );
     // Simulate a platform without hook integrations.
     core.integrations_supported = [false; Agent::ALL.len()];
@@ -656,7 +656,7 @@ fn a_forwarder_the_check_could_not_refresh_is_told_until_a_change_ends() {
     );
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[test]
 fn antigravity_hook_job_installs_checks_and_removes_in_host_home() {
     let home = tempfile::tempdir().unwrap();

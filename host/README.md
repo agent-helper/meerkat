@@ -125,7 +125,7 @@ Codex CLI 0.179.0 在 Windows 使用 PowerShell 执行 Hook。曾安装旧 CMD �
 桌面端在「设置 → 主机 → Agent 运行环境」选择「检测运行环境与 Hook」，可更新所选主机的接入状态、转发器版本状态和最近上报时间。时间按桌面端本地时区显示。已安装但暂无上报时，可以先在对应 Agent 里启动一次会话再重新检测。
 Antigravity 卡片的安装、修复与移除作用于该主机当前用户的全局 `~/.gemini/config/hooks.json`，只管理 `meerkat-link` 条目。移除不会删除与其他 Agent 共用的转发器。
 
-在 Windows 或 macOS 上，使用与目标 Host 同一版本和配置目录的 CLI。以下示例从项目根目录运行，使用项目级配置，支持已有的其他 Hook。
+在 Windows、macOS 或 Linux 上，使用与目标 Host 同一版本和配置目录的 CLI。以下示例从项目根目录运行，使用项目级配置，支持已有的其他 Hook。
 
 ```bash
 meerkat-host hooks install-antigravity --hooks-file .agents/hooks.json
@@ -144,7 +144,7 @@ Claude 和 Codex 的插件信息来自当前 PATH 中的 CLI，Codex 信任信�
 插件状态与实例分开检查，插件已启用不代表事件已送达这个实例。每个 Agent 的
 `last_received_unix` 是本机最近一次收到有效上报的 Unix 秒数，未记录时为 null。
 记录只使用配置目录下 `hook-health` 空文件的修改时间，不保存输入内容，重启后仍保留。
-Windows 的转发器由三个客户端共用，macOS 上 Claude 直接连接 socket。
+Windows 的转发器由三个客户端共用，macOS 和 Linux 上 Claude 直接连接 socket。
 更新已有插件时，需重新安装以刷新缓存，并在 Codex 中核对新增子 Agent 事件的信任状态。
 
 ## 开发
@@ -205,7 +205,8 @@ journalctl --user -u meerkat-host
 - 在该用户的登录会话（SSH 或桌面终端）中运行 CLI：`systemctl --user` 依赖会话的 `XDG_RUNTIME_DIR` 连接用户 manager，`sudo -u`、未经 PAM 会话的 `su` 连接不上，也会算出不同的 endpoint。
 - 环境：服务启动时读取账户登录 shell 的 `-l -i` 环境（`$SHELL`，缺省取密码库；`nologin`/`false` 改用 `/bin/sh` 读取 profile），Agent 使用其中的 PATH，另搜索 `~/.local/bin`、npm 前缀与 Homebrew on Linux。Agent CLI 须以服务账户安装并登录。
 - 远程连接使用 Iroh QUIC。直连时按需在防火墙放行 Host 的 UDP 端口，也可配置 HTTPS Iroh relay。配对及候选地址规则见[通信架构](../docs/architecture/communication.md#统一远程连接)。
-- Agent 插件（meerkat-link 钩子上报）在 Linux 上尚未提供。
+- Agent Hook：在 desktop 的「设置 → 主机」选中 Linux Host，进入「Agent 运行环境」安装 Claude Code、Codex 等插件或配置 Antigravity。Codex 选择「安装并信任」。新开会话后在该页检查最近事件，或运行 `meerkat-host hooks status`。卸载也在对应 Agent 卡片操作。
+- Claude Code 直接连接安装时的 Host 配置目录下的 `link.sock`。Codex 从 `${XDG_CONFIG_HOME:-$HOME/.config}/Meerkat/bin/meerkat-hook` 启动转发器，需与默认 Host 使用同一用户及 XDG 配置。Antigravity 使用安装时写入的绝对路径。两者需要支持 Unix socket 的 curl 和 `/usr/bin/python3`（也可使用带 JSON::PP 的 Perl）。转发器会过滤工具输出并截断过大的工具输入。
 
 在 Linux 上可显式运行真实 systemd smoke。测试使用独立 unit 和临时配置、安装与运行目录。
 

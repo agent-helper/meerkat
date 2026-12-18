@@ -36,17 +36,36 @@ const CLAUDE_FILES: [(&str, &str); 4] = [
     ),
 ];
 /// The plugin as shipped: path under `integrations/codex/` and contents.
-const CODEX_FILES: [(&str, &str); 3] = [
-    (
-        ".agents/plugins/marketplace.json",
-        include_str!("../../../integrations/codex/.agents/plugins/marketplace.json"),
-    ),
-    (
-        "meerkat-link/.codex-plugin/plugin.json",
-        include_str!("../../../integrations/codex/meerkat-link/.codex-plugin/plugin.json"),
-    ),
-    ("meerkat-link/hooks/hooks.json", CODEX_HOOKS),
-];
+fn codex_files() -> [(&'static str, &'static str); 3] {
+    [
+        (
+            ".agents/plugins/marketplace.json",
+            include_str!("../../../integrations/codex/.agents/plugins/marketplace.json"),
+        ),
+        (
+            "meerkat-link/.codex-plugin/plugin.json",
+            include_str!("../../../integrations/codex/meerkat-link/.codex-plugin/plugin.json"),
+        ),
+        ("meerkat-link/hooks/hooks.json", codex_hooks()),
+    ]
+}
+
+// Installation and trust must use exactly the same command bytes.
+fn codex_hooks() -> &'static str {
+    #[cfg(target_os = "linux")]
+    {
+        static LINUX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            CODEX_HOOKS.replace(
+                "$HOME/Library/Application Support/Meerkat",
+                "${XDG_CONFIG_HOME:-$HOME/.config}/Meerkat",
+            )
+        });
+        &LINUX
+    }
+    #[cfg(not(target_os = "linux"))]
+    CODEX_HOOKS
+}
+
 const CODEX_HOOKS: &str = include_str!("../../../integrations/codex/meerkat-link/hooks/hooks.json");
 /// What each of the Codex plugin's hooks runs on Unix, from `user_dir/bin/meerkat-hook`.
 /// The hooks name that fixed path because Codex trusts a hook by the hash of its
@@ -187,13 +206,24 @@ pub fn install(agent: Agent, runtime: &Path, user_dir: &Path, run: &dyn Run) -> 
     let (dir, files): (_, &[(&str, &str)]) = match agent {
         Agent::Antigravity => return Err("Antigravity uses hooks.json".into()),
         Agent::Claude => ("claude", &CLAUDE_FILES),
-        Agent::Codex => ("codex", &CODEX_FILES),
+        Agent::Codex => ("codex", &codex_files()),
     };
     let dir = user_dir.join("integrations").join(dir);
     if uses_forwarder(agent) {
         refresh_forwarder(user_dir)?;
     }
     for (path, text) in files {
+        // Claude's mod API has no platform flag for Unix. Bind its fallback
+        // to the installing Linux Host, including custom XDG directories.
+        #[cfg(target_os = "linux")]
+        let text = if *path == "meerkat-link/hooks/register.ts" {
+            let fallback = serde_json::to_string(user_dir).map_err(|e| e.to_string())?;
+            std::borrow::Cow::Owned(
+                text.replace("`${home}/Library/Application Support/Meerkat`", &fallback),
+            )
+        } else {
+            std::borrow::Cow::Borrowed(*text)
+        };
         write_file(&dir.join(path), text.as_bytes(), 0o644)?;
     }
     // Each step is skipped when an earlier attempt already did it, so a retry after a
@@ -362,7 +392,7 @@ fn codex_trust() -> Vec<(String, String)> {
 }
 
 fn codex_trust_for(windows: bool) -> Vec<(String, String)> {
-    let hooks: serde_json::Value = serde_json::from_str(CODEX_HOOKS).unwrap_or_default();
+    let hooks: serde_json::Value = serde_json::from_str(codex_hooks()).unwrap_or_default();
     let mut trust = Vec::new();
     for (event, groups) in hooks["hooks"].as_object().into_iter().flatten() {
         let event = snake_case(event);
@@ -1048,6 +1078,8 @@ mod tests {
         let register =
             std::fs::read_to_string(root.join("meerkat-link/hooks/register.ts")).unwrap();
         assert!(register.contains("/v1/claude"));
+        #[cfg(target_os = "linux")]
+        assert!(register.contains(&serde_json::to_string(dir.path()).unwrap()));
         assert_eq!(
             fake.calls(),
             [
@@ -1248,6 +1280,7 @@ mod tests {
 
     /// Codex 0.163.0 trust vectors plus independently computed subagent hashes for Trust
     /// all (the user's config.toml, 2026-10-18), in the order it wrote them.
+    #[cfg(not(target_os = "linux"))]
     const CODEX_VECTORS: [(&str, &str); 10] = [
         (
             "pre_tool_use",
@@ -1288,6 +1321,50 @@ mod tests {
         (
             "interrupt",
             "8b71c54ad88af07e2c673ae5a5136e1b33234d2051ae08d733a74d2a208ce45c",
+        ),
+    ];
+    // Independently hashed Linux commands with XDG_CONFIG_HOME fallback.
+    #[cfg(target_os = "linux")]
+    const CODEX_VECTORS: [(&str, &str); 10] = [
+        (
+            "pre_tool_use",
+            "ce840668f62cb22d8aaadb2629ce7c124a89ee0126df26b648586407271eb4a6",
+        ),
+        (
+            "permission_request",
+            "84db60885cc63277764ba3375bbff151595487404165c36eda26c6119c8f0a4b",
+        ),
+        (
+            "post_tool_use",
+            "6bfe5969feec300b923c6311f7bd462a3049af91629ab30c1d7e3175e89b7b4c",
+        ),
+        (
+            "session_start",
+            "4c284f89048f8645f78893f961a244a8c67cebd55dd488579ca5f7d240966191",
+        ),
+        (
+            "session_end",
+            "dbe9e65018d0c99a482c5eb50cd39f8b4dae2856ae47b680ca8bdd43c7625e3f",
+        ),
+        (
+            "user_prompt_submit",
+            "15ff602342acc2cd77eaf421e60a0998d6012cb2c91cc5a0bc65746619bac27a",
+        ),
+        (
+            "subagent_start",
+            "0036f8fb6a029130fa6fe02c8eb93af97a2f95a51565582067ca39ad1879c196",
+        ),
+        (
+            "subagent_stop",
+            "2ef9c707f6e2267dbd5c251d865b94f782dec000c3577ddd073677bb2bc8e980",
+        ),
+        (
+            "stop",
+            "1ff1531244b8e632fc0df789a1a6dd830dba1f42c161c3dcf82fc3e1466b332e",
+        ),
+        (
+            "interrupt",
+            "1409b97838869d5612b650dcc814947713b97a6d671b1f86eaa7432ef1e83f1f",
         ),
     ];
 
@@ -1376,7 +1453,7 @@ mod tests {
             .collect();
         assert_eq!(codex_trust(), expected);
         // The hash covers what Codex reads of a handler; only these fields are modelled.
-        let hooks: serde_json::Value = serde_json::from_str(CODEX_HOOKS).unwrap();
+        let hooks: serde_json::Value = serde_json::from_str(codex_hooks()).unwrap();
         for groups in hooks["hooks"].as_object().unwrap().values() {
             for group in groups.as_array().unwrap() {
                 assert!(group.get("matcher").is_none());
@@ -1401,7 +1478,7 @@ mod tests {
             trust.iter().map(|(key, _)| key.clone()).collect()
         };
         assert_eq!(keys(&unix), keys(&windows));
-        let hooks: serde_json::Value = serde_json::from_str(CODEX_HOOKS).unwrap();
+        let hooks: serde_json::Value = serde_json::from_str(codex_hooks()).unwrap();
         let handler = &hooks["hooks"]["Stop"][0]["hooks"][0];
         // Codex's normalized identity, `commandWindows` read in place of `command`.
         let identity = serde_json::json!({"event_name": "stop", "hooks": [{
@@ -1726,6 +1803,12 @@ mod tests {
             "commandWindows": "$f=\"$env:APPDATA\\Meerkat\\bin\\meerkat-hook.exe\"; if (Test-Path -LiteralPath $f) { & $f codex } else { [Console]::In.ReadToEnd() | Out-Null }; exit 0",
             "timeout": 3
         });
+        #[cfg(target_os = "linux")]
+        let handler = {
+            let mut handler = handler;
+            handler["command"] = r#"f="${XDG_CONFIG_HOME:-$HOME/.config}/Meerkat/bin/meerkat-hook"; [ -x "$f" ] && exec "$f"; cat >/dev/null; exit 0"#.into();
+            handler
+        };
         for groups in hooks.values() {
             assert_eq!(groups, &serde_json::json!([{ "hooks": [handler] }]));
         }

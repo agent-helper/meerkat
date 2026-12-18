@@ -230,7 +230,7 @@ fn daemon_wait(status: &codex_app_server::ThreadStatus) -> Option<crate::attenti
 /// Per Agent ([`Agent::index`]), whether this platform has its reporting plugin. On
 /// Windows all providers use the shared forwarder.
 pub(crate) fn integrations_supported() -> [bool; Agent::ALL.len()] {
-    [cfg!(any(target_os = "macos", windows)); Agent::ALL.len()]
+    [cfg!(any(target_os = "macos", target_os = "linux", windows)); Agent::ALL.len()]
 }
 
 // The Host's own uses; clients take it from `meerkat_presentation::paths`.
@@ -1136,7 +1136,7 @@ impl HostCore {
                 let (provider, id) = &event.key;
                 let hook = &event.hook;
                 let name = hook["hook_event_name"].as_str().unwrap_or_default();
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 if let Ok(at) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
                     self.hook_health[Agent::of(*provider).index()].record(name, at.as_secs());
                 }

@@ -346,3 +346,82 @@ fn only_the_default_instance_updates_agent_plugins_by_itself() {
     assert!(host_options(&default_paths(&sandbox), false).updates_integrations);
     assert!(!host_options(&sandbox.paths(), false).updates_integrations);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_host_reports_antigravity_events_to_clients() {
+    use meerkat_protocol::view::{IntegrationOperation, Provider};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let sandbox = Sandbox::new();
+    let file = sandbox.home.join("hooks.json");
+    let configure = |action| {
+        let output = sandbox
+            .command(&[
+                "hooks",
+                "--config-dir",
+                sandbox.config.to_str().unwrap(),
+                action,
+                "--hooks-file",
+                file.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    configure("install-antigravity");
+    let _served = sandbox.serve();
+    let rt = support::runtime();
+    let client = support::client(&rt, &sandbox.paths());
+    support::wait_for(|| sandbox.config.join("link.sock").exists(), "hook socket");
+    let hooks: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let command = hooks["meerkat-link"]["SessionStart"][0]["command"]
+        .as_str()
+        .unwrap();
+    let mut child = Command::new("sh")
+        .args(["-c", command])
+        .env("HOME", &sandbox.home)
+        .env_remove("MEERKAT_LINK_SOCKET")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"conversationId":"isolated","hookEventName":"SessionStart"}"#)
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    support::wait_for(
+        || {
+            let reply = rt
+                .block_on(client.request(ClientOperation::Integrations(IntegrationOperation::Read)))
+                .unwrap();
+            let ClientReplyPayload::Integrations(snapshot) = reply.payload else {
+                panic!("missing integration snapshot")
+            };
+            assert_eq!(snapshot.statuses.len(), 3);
+            for status in snapshot.statuses {
+                assert!(status.supported);
+                assert!(!status.can_test_forwarder);
+                if status.provider == Provider::Antigravity {
+                    if status.recent_hooks.is_empty() {
+                        return false;
+                    }
+                    assert_eq!(status.recent_hooks[0].1, "SessionStart");
+                    assert!(status.last_hook_unix.is_some());
+                } else {
+                    assert!(status.recent_hooks.is_empty());
+                }
+            }
+            true
+        },
+        "Antigravity hook in the integration snapshot",
+    );
+    configure("remove-antigravity");
+}
