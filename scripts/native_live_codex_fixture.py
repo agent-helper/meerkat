@@ -86,6 +86,8 @@ for line in sys.stdin:
         result = dict(config={})
     elif method == "configRequirements/read":
         result = dict(requirements=None)
+    elif method == "skills/list":
+        result = dict(data=[])
     elif method == "turn/start":
         turn = dict(id=str(uuid.uuid4()), status="inProgress")
         user = dict(type="userMessage", id=f"user-{turn['id']}", content=params["input"])

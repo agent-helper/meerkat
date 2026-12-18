@@ -8562,6 +8562,7 @@ for line in sys.stdin:
                 Some("thread/unsubscribe") => vec![reply(json!({"status": "unsubscribed"}))],
                 // No managed policy, as on a machine without requirements.toml.
                 Some("configRequirements/read") => vec![reply(json!({"requirements": null}))],
+                Some("skills/list") => vec![reply(json!({"data": []}))],
                 _ => Vec::new(),
             }
         }
@@ -8687,10 +8688,11 @@ for line in sys.stdin:
                 json!({"cwd": daemon.home().to_string_lossy()})
             )
         );
-        // Read for the mode picker; then the prompt, which carries no settings either.
-        assert_eq!(requests[2].0, "configRequirements/read");
-        assert_eq!(requests[3].0, "turn/start");
-        assert!(requests[3].1.get("approvalPolicy").is_none());
+        // Read for slash commands and the mode picker; then the prompt, which carries no settings either.
+        assert_eq!(requests[2].0, "skills/list");
+        assert_eq!(requests[3].0, "configRequirements/read");
+        assert_eq!(requests[4].0, "turn/start");
+        assert!(requests[4].1.get("approvalPolicy").is_none());
     }
 
     #[cfg(unix)]
@@ -8729,8 +8731,8 @@ for line in sys.stdin:
         assert!(chat.sessions[0].busy);
         drop(job);
         let requests = daemon.requests();
-        let after: Vec<_> = requests.iter().skip(4).collect();
-        assert_eq!(requests[3].0, "turn/start");
+        let after: Vec<_> = requests.iter().skip(5).collect();
+        assert_eq!(requests[4].0, "turn/start");
         assert_eq!(
             after,
             [
@@ -8765,6 +8767,7 @@ for line in sys.stdin:
             [
                 "initialize",
                 "thread/start",
+                "skills/list",
                 "configRequirements/read",
                 "turn/start",
                 "thread/unsubscribe"

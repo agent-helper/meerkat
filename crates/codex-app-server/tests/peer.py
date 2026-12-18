@@ -68,6 +68,8 @@ for line in sys.stdin:
         send(dict(id=ident,result=dict(thread=dict(id=thread),approvalPolicy='on-request',approvalsReviewer='user',sandbox=dict(type='readOnly',networkAccess=False),activePermissionProfile=dict(id=':read-only',extends=None),model='gpt-a',reasoningEffort='low')))
     elif method=='configRequirements/read':
         send(dict(id=ident,result=dict(requirements=None if mode=='worker-permission' else dict(allowedApprovalsReviewers=['user']))))
+    elif method=='skills/list':
+        send(dict(id=ident,result=dict(data=[])))
     elif method=='model/list':
         if mode=='worker-default-effort':
             send(dict(id=ident,result=dict(data=[dict(model='gpt-a',displayName='GPT A',isDefault=True,defaultReasoningEffort='medium',supportedReasoningEfforts=[dict(reasoningEffort=e) for e in ('low','medium','high')])],nextCursor=None)))
