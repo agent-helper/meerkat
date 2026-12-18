@@ -192,7 +192,7 @@ impl State {
                     } else {
                         dirs.sort_by_key(|dir| {
                             (
-                                dir.is_empty().then_some(0).unwrap_or(1),
+                                if dir.is_empty() { 0 } else { 1 },
                                 dir.matches('/').count(),
                                 dir.len(),
                             )

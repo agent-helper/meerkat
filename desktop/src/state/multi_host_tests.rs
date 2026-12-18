@@ -943,7 +943,7 @@ fn workspace_git_copy_exports_selected_files_and_continues_after_one_target_fail
 #[test]
 fn workspace_git_copy_supports_remote_to_local_direction() {
     use crate::state::workspace_git::Action as GitAction;
-    use meerkat::project_workspaces::Binding;
+    use meerkat::config::project_workspaces::Binding;
     use meerkat_protocol::view::{WorkspaceOperation as Git, WorkspaceReply};
 
     let (mut state, _directory) = two_hosts(vec![]);

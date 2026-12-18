@@ -269,7 +269,7 @@ pub(super) fn overview_row(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::worktree_info;
 
     #[test]
     fn worktree_info_distinguishes_main_and_linked_worktrees() {
