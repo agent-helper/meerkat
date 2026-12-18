@@ -15,12 +15,14 @@ const CAPTURE: &str = r#"cd "${MEERKAT_AGY_QUOTA_DIR:?}" && umask 077 && cat > q
 const CAPTURE: &str = r#"powershell.exe -NoProfile -NonInteractive -Command "$p=Join-Path $env:MEERKAT_AGY_QUOTA_DIR 'quota.tmp'; $f=[IO.File]::Create($p); try {[Console]::OpenStandardInput().CopyTo($f)} finally {$f.Dispose()}; Move-Item -Force -LiteralPath $p -Destination (Join-Path $env:MEERKAT_AGY_QUOTA_DIR 'quota.json')""#;
 
 fn status_line(executable: &Path) -> Result<AccountUsage, String> {
-    let mut dir = tempfile::Builder::new();
+    let dir = tempfile::Builder::new();
     #[cfg(unix)]
-    {
+    let dir = {
         use std::os::unix::fs::PermissionsExt;
+        let mut dir = dir;
         dir.permissions(std::fs::Permissions::from_mode(0o700));
-    }
+        dir
+    };
     let dir = dir.tempdir().map_err(|e| e.to_string())?;
     let mut command = CommandBuilder::new(executable);
     command.cwd(dir.path());
