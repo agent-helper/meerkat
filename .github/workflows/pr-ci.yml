@@ -114,7 +114,11 @@ jobs:
         run: |
           curl --fail --silent --show-error --location https://github.com/bufbuild/buf/releases/download/v1.72.0/buf-Darwin-arm64 -o "$RUNNER_TEMP/buf"
           chmod +x "$RUNNER_TEMP/buf"
-          BUF="$RUNNER_TEMP/buf" scripts/check_proto.sh
+          # swift-protobuf 1.43+ requires Swift tools 6.2 (Xcode 26+), whereas macos-15 defaults to Xcode 16.x.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)"
+          DEVELOPER_DIR="${XCODE_APP:-/Applications/Xcode.app}/Contents/Developer"
+          echo "Using DEVELOPER_DIR=$DEVELOPER_DIR"
+          DEVELOPER_DIR="$DEVELOPER_DIR" BUF="$RUNNER_TEMP/buf" scripts/check_proto.sh
 
   windows-installer:
     name: Windows Host installer signatures
