@@ -14,57 +14,32 @@
 
 | 编号 | 功能 | 涉及 | 状态 | 记录日期 |
 |---|---|---|---|---|
-| [RM-001](#rm-001) | 端口转发：在本机访问远程 Host 的回环服务 | desktop、Host、协议（首期已交付，余主动端口探测与 Windows 验证） | 部分交付 | 2026-11-03 |
+| [RM-001](#rm-001) | 端口转发：主动探测与 Windows 验证 | desktop、Host | 未排期 | 2026-11-03 |
 | [RM-002](#rm-002) | Codex：跟随 ChatGPT.app / VS Code 持有的线程 | Host、`codex-app-server` | 未排期 | 2026-11-03 |
 | [RM-003](#rm-003) | Claude：进程释放时保住后台任务与定时任务 | Host | 未排期，先核实现状 | 2026-11-03 |
-| [RM-004](#rm-004) | Slash 命令：会话输入框的 `/` 菜单 | iOS（Desktop 与 Host 首期已交付） | 部分交付 | 2026-11-03 |
+| [RM-004](#rm-004) | Slash 命令：iOS `/` 菜单与扩展命令 | iOS、Host、`codex-app-server` | 未排期 | 2026-11-03 |
 | [RM-007](#rm-007) | Agent 状态上报与统一展示 | desktop、Host | 未排期 | 2026-11-11 |
-| [RM-008](#rm-008) | 桌面变更审批与源码、文档批注 | desktop（首期已交付，余持久化与逐文件审批） | 部分交付 | 2026-11-12 |
-| [RM-009](#rm-009) | 消息发送区统一上下文引用 | desktop（首期已交付，余来源跳转与结构化协议） | 部分交付 | 2026-11-12 |
+| [RM-008](#rm-008) | 桌面变更审批与源码、文档批注（后续增强） | desktop、Host、协议 | 未排期 | 2026-11-12 |
+| [RM-009](#rm-009) | 消息发送区统一上下文引用（后续增强） | desktop、Host、协议 | 未排期 | 2026-11-12 |
 
 <a id="rm-001"></a>
 
-## RM-001 端口转发：在本机访问远程 Host 的回环服务
+## RM-001 端口转发：主动探测与 Windows 验证
 
 状态：未排期。记录日期：2026-11-03。
 
-### 场景
+### 剩余范围
 
-Agent 在远程 Host 上起了只监听回环地址的服务（开发服务器、预览页、调试面板），用户想在本机浏览器里打开。现在 desktop 点会话里的 `http://localhost:3000`，打开的是本机的 3000 端口。[链接预览设计](archive/superpowers/specs/2026-10-30-link-preview-design.md)把“链接指向 Host 本机、客户端却不在本机”留到远程 Host 落地后处理，本条就是这件事。
+桌面端点击远程回环链接确认转发、本机 `127.0.0.1` 监听、`PeerStreamKind::PortForward` 隧道及「设置 → 主机 → 概览」端口转发管理已交付。剩余待定与后续增强：
 
-局域网直连时也可以让开发服务器监听 `0.0.0.0`、本机直接访问 `http://<Host 地址>:<端口>`，但很多开发服务器默认只监听回环地址或校验 `Host` 头，经 relay 时这条路也不通。转发的价值主要在这两种情况。
-
-### 首期范围
-
-- 只做 desktop。iOS 不做：Safari 是另一个 App，Meerkat 切到后台就被挂起，本地监听撑不住，除非引入 App 内浏览器。
-- 目标只允许 Host 本机的回环地址（`127.0.0.1`、`::1`），不转发到 Host 所在局域网的其他机器，避免变成开放代理。
-- 由用户确认后建立：在远程会话里点 `localhost` / `127.0.0.1` 链接时，提示“经 Host 转发后在本机打开”；设置 → 主机页列出当前的转发，可以关闭。
-- desktop 与 Host 在同一台机器时不需要转发。
-
-### 方案要点
-
-```text
-本机浏览器 → 127.0.0.1:<端口>（desktop 监听）
-  → 该 Host 的经认证加密转发连接（拟复用 Iroh）
-  → Host 连接它本机的 127.0.0.1:<端口>
-```
-
-- desktop 侧由 `meerkat-client` 只在本机回环地址监听，不暴露给本机所在的局域网。端口号尽量与远端一致，让校验 `Host` 头的开发服务器（如 Vite）不拒绝请求。
-- 每台 Host 单独一条已认证的转发连接，内部复用多个流，按流做流量控制；不与 `/v1` 控制连接混用，免得大流量堵住控制与订阅消息。
-- 中继路径应复用转发连接，为开发服务器可能打开的多条连接设置有界缓冲和并发预算。转发流量计入自部署 relay 的带宽。
-
-### 待定问题
-
-- 哪种设备角色可以用：只给 owner，还是 controller 也可以；每个端口是否要单独确认。
-- 端口从哪来：只靠用户点链接，还是 Host 检测到 Agent 进程监听的端口后主动提示。
-- 本机同号端口被占用、只能换端口时，校验 `Host` 头的服务会拒绝请求，怎么提示。
-- Windows 上的监听与回环行为尚未验证。
+- 主动探测：Host 检测到 Agent 进程新监听回环端口后主动提示用户建立转发，而非仅依赖点击会话里的链接或手动添加端口。
+- 权限策略：明确仅 owner 可用还是 controller 也可以建立转发，以及是否需要按端口单独授权。
+- 端口重映射与校验：本机同号端口被占用改用临时端口时，校验 `Host` 头的开发服务器（如 Vite）可能拒绝请求，评估更明确的引导或代理头重写。
+- Windows 验证：在 Windows 上实测本机回环监听与高并发连接行为。
 
 ### 参考
 
-`ssh -L` 与 VS Code Remote 的端口转发。
-
-端口隧道应同时支持 Iroh 直连和中继路径。底层路由见[通信架构](architecture/communication.md)。
+`ssh -L` 与 VS Code Remote 的端口转发；底层路由见[通信架构](architecture/communication.md)。
 
 <a id="rm-002"></a>
 
@@ -127,64 +102,19 @@ Claude Code 一轮结束后，后台 Bash、后台 subagent、`ScheduleWakeup` /
 
 <a id="rm-004"></a>
 
-## RM-004 Slash 命令：会话输入框的 `/` 菜单
+## RM-004 Slash 命令：iOS `/` 菜单与扩展命令
 
-状态：未排期，调研已完成。记录日期：2026-11-03。
+状态：未排期。记录日期：2026-11-03。
 
-### 场景
+### 剩余范围
 
-在 desktop 与 iOS 的会话输入框里输入 `/`，列出当前 Agent 可用的命令（内置命令、skills、插件命令），选中后执行，和在终端里用 Claude Code / Codex 一样。现在 Meerkat 没有命令菜单；历史里已执行的命令由 Host 读成 `notice`，客户端画成小标签（[会话目录](architecture/remote-session-catalog.md)）。
+协议 `SlashCommandOption`、Host 侧 Claude/Codex/Antigravity 命令发现与 Codex 首期命令分派（`compact`、`review`、`rename`、`init`、动态 `skills`）以及 Desktop 输入框 `/` 菜单已交付。剩余项：
 
-### 调研结论（2026-11-03）
+- **iOS `/` 菜单**：在 iPhone 输入框接入 `SessionConfiguration.slash_commands` 与带参命令（如 `review` 目标、`rename` 名称）的移动端输入交互。
+- **动态刷新**：Claude 执行 `reload-skills` / `reload-plugins` 及 Codex 收到 `skills/changed` 后自动刷新会话命令列表。
+- **Codex 扩展命令**：按需补齐 `review` 选分支/选 commit 列表、`goal`、B 类 experimental API（`stop`/`ps`/`plan`/`memories`/`voice`）及 C 类编排命令（`recap`、`side`/`btw`）。
 
-两家命令的来源不同。
-
-**Claude：CLI 提供列表，也负责执行。**
-
-- `initialize` 控制请求的回答带 `commands`，每条为 `{name, description, argumentHint, aliases?, builtin?}`，官方 Agent SDK 的 `supportedCommands()` 读的就是它。Claude Code 2.1.316 本机实测返回 100 条：内置命令（`builtin: true`）加上当前目录可用的 skills 与插件命令，随会话与 cwd 变化。列表只含 headless 模式支持的命令，`/resume`、`/help` 等终端交互命令不在其中。
-- 执行时把 `/name args` 当普通 user 文本发出，由 CLI 处理。这是 SDK 的用法，Meerkat 里尚未实测。
-- `crates/claude-code-sdk` 的 `Client::server_info()` 已经保存这个回答，目前没有地方读 `commands`。
-
-**Codex：App Server 没有命令列表，slash 命令由 TUI 实现。**
-
-- TUI（`codex-rs/tui`，Rust；本身是 App Server 的 client，见 `app_server_session.rs`）的命令是写死的枚举 `slash_command.rs`，约 70 个，枚举顺序即菜单顺序，由 `chatwidget/slash_dispatch.rs` 分派。核对的是 openai/codex commit `c60cda3` 与本机 `codex-cli 0.166.0` 导出的 schema。
-- skills 有列表：`skills/list`，变化时发 `skills/changed`；调用时在 `turn/start` 的 input 里放 `{type:"skill", name, path}`。0.166.0 的 schema 里没有列出自定义 prompts 的方法。
-- 按实现方式分为四类：
-
-| 类别 | 命令 | Meerkat 的做法 |
-|---|---|---|
-| A. 一两条 stable 请求 | compact（`thread/compact/start`）、review（`review/start`，目标为 uncommittedChanges / baseBranch / commit / custom）、rename（`thread/name/set`）、goal（`thread/goal/*`）、model、permissions / approve、new / fork / resume / archive / delete、skills、hooks（`hooks/list`）、mcp（`mcpServerStatus/list`）、apps（`app/list`）、plugins（`plugin/list`，官方标为开发中）、status / usage（`account/read`、`account/rateLimits/read`、`account/usage/read`）、logout、feedback、experimental | 补方法即可；GUI 已有对应功能的不进菜单（见下）。review 选分支、选 commit 的列表由 Host 用 git 取 |
-| B. 需要 experimental API | stop / ps（`thread/backgroundTerminals/*`）、plan（`collaborationMode/list`）、memories（`thread/memoryMode/set`、`memory/reset`）、voice（`thread/realtime/*`） | stdio 的 `Client` 目前不声明 `experimentalApi`（daemon、`Query`、monitor 已声明）。0.166.0 的 stable 方法 106 个，含 experimental 共 179 个 |
-| C. TUI 在请求之上自行编排 | init（把内置的 `assets/prompt_for_init_command.md` 当普通消息发出）、recap（起临时线程跑结构化 turn，`temporary_structured_request.rs`）、side / btw（从当前线程开旁支会话）、diff（TUI 在本地跑 git）、mention（插入文件引用，对应 `fuzzyFileSearch`）、copy / export | 读 TUI 源码移植逻辑；本地操作在 Host 上执行 |
-| D. 终端界面专属 | vim、keymap、theme、title、statusline、pets、raw、tui、clear、quit / exit、cd / pwd、ide、presets、config、debug-config、rollout、test-approval、daemon、warnings、setup-default-sandbox、worktree、import、agents / multi-agents、app、daybreak | 不做，或 Meerkat 已有自己的版本 |
-
-memory-drop / memory-update 在 TUI 里本身就是 stub，执行时报不可用。
-
-菜单优先提供当前界面缺少的命令。已有独立入口的操作按现有 State/Action 处理。
-
-**官方 Codex SDK 帮不上。** TS SDK 走 `codex exec`，Python SDK 只封装 App Server 原语，都没有 slash 命令（对照见 [Host 架构](architecture/remote-agent-host.md) §4.1.1）。Codex 的 Rust crate 也不能直接依赖：官方没有发布到 crates.io（那里的 `codex-app-server-protocol` 是第三方 fork 发的 0.63.0），git 依赖会带进整个 `codex-rs` workspace，TUI 逻辑又和 ratatui 界面耦合。做法是读 TUI 的 Rust 源码移植小段逻辑，按 Apache-2.0 注明出处。
-
-### 方案要点
-
-- 命令列表由 Host 生成，经协议按会话发给 desktop 与 iOS，客户端只负责渲染。Claude 取 `initialize.commands`；Codex 用 Host 维护的静态表（按 CLI 版本、experimental 开关与平台过滤），合并 `skills/list` 的结果。
-- 执行：Claude 原样发送 `/name args` 文本；Codex 由客户端发命令 id 与参数，Host 映射为 App Server 请求或移植的编排逻辑。
-- 会改变 Meerkat 已跟踪状态的命令（模型、强度、权限模式、新建 / Fork / 重命名会话）走现有 State/Action，不绕过 Host。
-- Codex 命令表按 CLI 版本建立；升级 CLI 时 diff TUI 的 `slash_command.rs`，并重新导出 schema 对比所用方法。
-
-### 待定问题
-
-- 首期范围。初步想法：Claude 的列表去掉 GUI 已有的命令；Codex 做 A 类的 compact、review、skills、rename，加 C 类的 init。
-- Claude 的 `/model`、`/clear` 等以文本执行时，Meerkat 显示的模型、会话 id 等状态怎么同步；这类命令是否从菜单隐藏、改走 Action。
-- Claude 执行 `reload-skills` / `reload-plugins` 后，命令列表有没有更新通知；没有的话何时重新获取。
-- 带参数的命令（review 目标、goal 条件）在 iOS 上怎么输入。
-- 远程 Host：diff、review 目标列表、mention 的文件搜索都要在 Host 上执行。
-- 是否开放 B 类的 experimental API：接口变动更快，要不要等它们进入 stable。
-
-### 复现调研
-
-- Claude 命令列表：在临时目录运行 `claude -p --input-format stream-json --output-format stream-json --verbose`，stdin 写入 `{"type":"control_request","request_id":"r1","request":{"subtype":"initialize","hooks":null}}`，读 `control_response.response.commands`。不发 user 消息就不会调用模型，也不留会话记录；会触发用户配置的 SessionStart hook，加 `--setting-sources= --strict-mcp-config --no-session-persistence`（即 Meerkat 探测模型与用量时的隔离参数）则不触发。
-- Codex schema：`codex app-server generate-json-schema --out <dir>`，加 `--experimental` 则包含 experimental 方法；方法列表在 `ClientRequest.json`。
-- Codex TUI 源码：sparse checkout openai/codex 的 `codex-rs/tui/src`，看 `slash_command.rs`、`chatwidget/slash_dispatch.rs`、`app_server_session.rs`。
+命令分类与协议边界背景见 [Host 架构](architecture/remote-agent-host.md)。
 
 <a id="rm-007"></a>
 
@@ -214,52 +144,27 @@ memory-drop / memory-update 在 TUI 里本身就是 stub，执行时报不可用
 
 <a id="rm-008"></a>
 
-## RM-008 桌面变更审批与源码、文档批注
+## RM-008 桌面变更审批与源码、文档批注（后续增强）
 
 状态：未排期。记录日期：2026-11-12。
 
-### 场景
+### 剩余范围
 
-Agent 提出改动时，用户希望先看 diff 再批准或拒绝。审阅已经写入工作区的代码或文档时，也能直接选中一段内容留下批注，稍后把几条意见一起交给 Agent 修改。
+桌面源码/Diff 选区批注、本文件批注管理条、审批卡片结构化 Diff 预览与批注加入[消息发送区](#rm-009)已交付。剩余项：
 
-### 首期范围
-
-- 从会话审批卡片打开对应的变更，在审阅时批准或拒绝仍待处理的请求。审阅本机工作区时从现有「变更」侧栏进入。
-- 直接查看源码、文档或 diff 时，选中一行或多行添加批注。允许暂存、编辑和删除批注。
-- 选中一条或多条批注，加入目标会话的[消息发送区](#rm-009)，预览文件位置、摘录和意见后发送，让 Agent 据此处理。
-
-### 方案要点
-
-- desktop 负责审阅界面、批注和草稿。运行时审批复用 Host 与协议的待处理请求，按 Host 和会话回传决定，显示请求已在别处处理或失效的状态。
-- 批注记录项目或 worktree、文件路径、选区和原文摘录。文件改动导致位置失效时，保留原摘录并标明位置变化。发送复用普通会话消息链路。
-
-### 待定问题
-
-- 首期是否支持关闭应用后恢复批注，以及在多个会话之间复用。
-- 各 runtime 能提供哪些可预览的待审批变更，是否支持逐文件审批。
+- **持久化与跨会话复用**：支持关闭应用后恢复未发送批注，以及在多个会话之间复用。
+- **位置漂移追踪**：源文件被修改导致原行号偏移时，自动标明位置变化并保留原文摘录。
+- **逐文件审批**：视各 Agent runtime 能力，评估对多文件变更请求提供逐文件预览与审批。
 
 <a id="rm-009"></a>
 
-## RM-009 消息发送区统一上下文引用
+## RM-009 消息发送区统一上下文引用（后续增强）
 
 状态：未排期。记录日期：2026-11-12。
 
-### 场景
+### 剩余范围
 
-用户在写下一条消息时，想直接引用 Agent 刚给出的某段建议或先前的需求。发送区提供引用入口，在写消息的同时选择上下文。发送后的消息保留具体摘录和来源。
+发送区统一引用芯片、预览/移除以及「引用上下文」选择器（会话消息、项目文件、[RM-008](#rm-008) 批注）已交付。剩余项：
 
-### 首期范围
-
-- 消息发送区提供「引用上下文」按钮。点击后在发送区打开选择器，浏览当前会话的消息，选择整条消息或在预览中选取片段，确认后加入当前草稿。
-- 同一选择器可选取项目文件与 [RM-008](#rm-008) 的已保存批注。选文件时可在选择器内预览并截取片段。
-- 每个会话草稿在发送区集中显示待发送的引用，可以预览、移除或混合添加多条引用。会话引用保留消息来源，文件引用保留项目或 worktree、文件路径与行号，批注同时保留审阅意见。Codex 与 Claude Code 共用这一交互。
-
-### 方案要点
-
-- desktop 用统一的引用表示管理选区和草稿。首期在发送时把正文、摘录、来源及批注意见组成普通用户消息，经现有 Host、协议和各 Agent adapter 发送。富文本展示与来源跳转可在客户端和协议层按需扩展。
-- Codex IDE 扩展与 Claude Code 的 VS Code 插件都支持把选区作为消息上下文，可参考它们对摘录来源的呈现。[Codex 官方文档](https://learn.chatgpt.com/docs/developer-commands?surface=ide#extension-commands) · [Claude Code 官方文档](https://code.claude.com/docs/en/vs-code#automatic-context-from-your-selection-and-open-file)
-
-### 待定问题
-
-- 是否需要点击引用跳回原消息或文件选区，以及跨会话引用。
-- 是否需要结构化引用协议，以便客户端恢复引用展示与跳转。
+- **来源跳转与跨会话引用**：点击已发送或草稿中的引用卡片跳回原消息或文件选区，并支持跨会话引用。
+- **结构化引用协议**：将引用作为结构化字段纳入协议，便于客户端在历史消息中恢复富文本引用展示与跳转。
