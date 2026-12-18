@@ -1,4 +1,5 @@
 mod github;
+mod host_tools;
 mod relay_trust;
 mod trusted_directories;
 
@@ -198,7 +199,9 @@ pub(super) fn render(view: &Conversation, cx: &mut Context<Conversation>) -> imp
             },
         )
         .when(tab == HostTab::Overview, |panel| {
-            panel.child(trusted_directories::render(view, cx))
+            panel
+                .child(host_tools::render(view, cx))
+                .child(trusted_directories::render(view, cx))
         })
 }
 

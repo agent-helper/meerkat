@@ -31,13 +31,10 @@ fn uint(v: &Value, key: &str) -> u32 {
 impl Cli {
     pub(super) fn new(config: &Path) -> Result<Self> {
         let paths = SearchPaths::system();
-        let exe = paths
-            .path
-            .iter()
-            .chain(&paths.install_dirs)
-            .filter(|p| p.is_absolute())
-            .map(|p| p.join(if cfg!(windows) { "gh.exe" } else { "gh" }))
-            .find(|p| p.is_file());
+        let exe = crate::runtime::host_tools::find_executable(
+            &paths,
+            crate::runtime::host_tools::HostTool::Gh,
+        );
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

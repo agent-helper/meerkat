@@ -374,6 +374,13 @@ message DesktopResumeQueue {
   uint64 expected_revision = 2;
 }
 
+message SlashCommandOption {
+  string name = 1;
+  string description = 2;
+  string argument_hint = 3;
+  bool builtin = 4;
+}
+
 // 当前配置与待生效配置分开；请求 accepted 不等于已生效。
 message DesktopSessionConfiguration {
   HostIdentity identity = 1;
@@ -382,6 +389,7 @@ message DesktopSessionConfiguration {
   Permission permission = 4;
   Model model = 5;
   Effort effort = 6;
+  repeated SlashCommandOption slash_commands = 7;
 }
 
 message DesktopReadSessionConfiguration {
@@ -912,6 +920,43 @@ enum DesktopLoginEnvironmentState {
   DESKTOP_LOGIN_ENVIRONMENT_STATE_FALLBACK = 3;
 }
 
+enum DesktopHostTool {
+  DESKTOP_HOST_TOOL_UNSPECIFIED = 0;
+  DESKTOP_HOST_TOOL_GIT = 1;
+  DESKTOP_HOST_TOOL_GH = 2;
+  DESKTOP_HOST_TOOL_SSH = 3;
+}
+
+enum DesktopHostToolAuthState {
+  DESKTOP_HOST_TOOL_AUTH_STATE_UNSPECIFIED = 0;
+  DESKTOP_HOST_TOOL_AUTH_STATE_NOT_APPLICABLE = 1;
+  DESKTOP_HOST_TOOL_AUTH_STATE_AUTHENTICATED = 2;
+  DESKTOP_HOST_TOOL_AUTH_STATE_UNAUTHENTICATED = 3;
+}
+
+message DesktopResolvedHostTool {
+  // Host path, at most 32768 UTF-8 bytes; never resolved on the client.
+  string executable = 1;
+  // At most 16384 UTF-8 bytes. Empty output is preserved, not fabricated.
+  string version = 2;
+  DesktopHostToolAuthState auth = 3;
+  // Account login name when authenticated (e.g. GitHub handle), at most 256 UTF-8 bytes.
+  string account = 4;
+  // Optional diagnostic note (e.g. why authentication is missing or failed), at most 1024 UTF-8 bytes.
+  string note = 5;
+}
+
+message DesktopHostToolProbe {
+  DesktopHostTool tool = 1;
+  // May retain the previous outcome while a new probe is running.
+  bool busy = 2;
+  // Absent means no probe result yet, not success or missing.
+  oneof result {
+    DesktopResolvedHostTool resolved = 3;
+    Failure error = 4;
+  }
+}
+
 // No environment variables or credentials are exposed through this projection.
 message DesktopRuntimeSnapshot {
   HostIdentity identity = 1;
@@ -921,6 +966,8 @@ message DesktopRuntimeSnapshot {
   Failure login_env_error = 4;
   // At most one entry per provider; missing entry means not known yet.
   repeated DesktopRuntimeProbe probes = 5;
+  // Host basic CLI dependencies (git, gh, ssh); empty on older Hosts.
+  repeated DesktopHostToolProbe host_tools = 6;
 }
 
 // Succeeded means both providers resolved, not merely that the worker returned.

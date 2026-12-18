@@ -375,6 +375,12 @@ pub struct HostCore {
     /// (see [`crate::agent_chat::projectless`]); empty in tests unless set.
     pub(crate) temp_dirs: Arc<[PathBuf]>,
     pub(crate) runtime_results: [Option<Result<crate::runtime::ResolvedRuntime, String>>; 3],
+    pub(crate) host_tool_results: [Option<
+        Result<
+            crate::runtime::host_tools::ResolvedHostTool,
+            crate::runtime::host_tools::HostToolError,
+        >,
+    >; 3],
     pub(crate) runtime_busy: bool,
     pub(crate) runtime_requested: bool,
     pub(crate) runtime_generation: u64,
@@ -642,6 +648,7 @@ impl HostCore {
             documents,
             temp_dirs: temp_dirs.into(),
             runtime_results: [None, None, None],
+            host_tool_results: [None, None, None],
             runtime_busy: false,
             runtime_requested: true,
             runtime_generation: 0,
@@ -1274,6 +1281,11 @@ impl HostCore {
                             chat.transcript.warning = Some(message);
                         }
                     }
+                }
+            }
+            Input::HostToolDetected(tool, generation, result) => {
+                if generation == self.runtime_generation {
+                    self.host_tool_results[tool.index()] = Some(result);
                 }
             }
             Input::RuntimeDetectionFinished => self.runtime_busy = false,

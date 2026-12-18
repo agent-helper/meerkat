@@ -565,6 +565,90 @@ nonisolated enum Meerkat_V1_DesktopLoginEnvironmentState: SwiftProtobuf.Enum, Sw
 
 }
 
+nonisolated enum Meerkat_V1_DesktopHostTool: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+  case git // = 1
+  case gh // = 2
+  case ssh // = 3
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .git
+    case 2: self = .gh
+    case 3: self = .ssh
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .git: return 1
+    case .gh: return 2
+    case .ssh: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Meerkat_V1_DesktopHostTool] = [
+    .unspecified,
+    .git,
+    .gh,
+    .ssh,
+  ]
+
+}
+
+nonisolated enum Meerkat_V1_DesktopHostToolAuthState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+  case notApplicable // = 1
+  case authenticated // = 2
+  case unauthenticated // = 3
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .notApplicable
+    case 2: self = .authenticated
+    case 3: self = .unauthenticated
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .notApplicable: return 1
+    case .authenticated: return 2
+    case .unauthenticated: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Meerkat_V1_DesktopHostToolAuthState] = [
+    .unspecified,
+    .notApplicable,
+    .authenticated,
+    .unauthenticated,
+  ]
+
+}
+
 nonisolated enum Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf.Enum, Swift.CaseIterable {
   typealias RawValue = Int
   case unspecified // = 0
@@ -4672,6 +4756,71 @@ nonisolated struct Meerkat_V1_DesktopRuntimeProbe: Sendable {
   init() {}
 }
 
+nonisolated struct Meerkat_V1_DesktopResolvedHostTool: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Host path, at most 32768 UTF-8 bytes; never resolved on the client.
+  var executable: String = String()
+
+  /// At most 16384 UTF-8 bytes. Empty output is preserved, not fabricated.
+  var version: String = String()
+
+  var auth: Meerkat_V1_DesktopHostToolAuthState = .unspecified
+
+  /// Account login name when authenticated (e.g. GitHub handle), at most 256 UTF-8 bytes.
+  var account: String = String()
+
+  /// Optional diagnostic note (e.g. why authentication is missing or failed), at most 1024 UTF-8 bytes.
+  var note: String = String()
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+nonisolated struct Meerkat_V1_DesktopHostToolProbe: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var tool: Meerkat_V1_DesktopHostTool = .unspecified
+
+  /// May retain the previous outcome while a new probe is running.
+  var busy: Bool = false
+
+  /// Absent means no probe result yet, not success or missing.
+  var result: Meerkat_V1_DesktopHostToolProbe.OneOf_Result? = nil
+
+  var resolved: Meerkat_V1_DesktopResolvedHostTool {
+    get {
+      if case .resolved(let v)? = result {return v}
+      return Meerkat_V1_DesktopResolvedHostTool()
+    }
+    set {result = .resolved(newValue)}
+  }
+
+  var error: Meerkat_V1_Failure {
+    get {
+      if case .error(let v)? = result {return v}
+      return Meerkat_V1_Failure()
+    }
+    set {result = .error(newValue)}
+  }
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  /// Absent means no probe result yet, not success or missing.
+  nonisolated enum OneOf_Result: Equatable, Sendable {
+    case resolved(Meerkat_V1_DesktopResolvedHostTool)
+    case error(Meerkat_V1_Failure)
+
+  }
+
+  init() {}
+}
+
 /// No environment variables or credentials are exposed through this projection.
 nonisolated struct Meerkat_V1_DesktopRuntimeSnapshot: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -4703,6 +4852,9 @@ nonisolated struct Meerkat_V1_DesktopRuntimeSnapshot: Sendable {
 
   /// At most one entry per provider; missing entry means not known yet.
   var probes: [Meerkat_V1_DesktopRuntimeProbe] = []
+
+  /// Host basic CLI dependencies (git, gh, ssh); empty on older Hosts.
+  var hostTools: [Meerkat_V1_DesktopHostToolProbe] = []
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -7896,6 +8048,14 @@ nonisolated extension Meerkat_V1_DesktopRuntimeSource: SwiftProtobuf._ProtoNameP
 
 nonisolated extension Meerkat_V1_DesktopLoginEnvironmentState: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DESKTOP_LOGIN_ENVIRONMENT_STATE_UNSPECIFIED\0\u{1}DESKTOP_LOGIN_ENVIRONMENT_STATE_PENDING\0\u{1}DESKTOP_LOGIN_ENVIRONMENT_STATE_READY\0\u{1}DESKTOP_LOGIN_ENVIRONMENT_STATE_FALLBACK\0")
+}
+
+nonisolated extension Meerkat_V1_DesktopHostTool: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DESKTOP_HOST_TOOL_UNSPECIFIED\0\u{1}DESKTOP_HOST_TOOL_GIT\0\u{1}DESKTOP_HOST_TOOL_GH\0\u{1}DESKTOP_HOST_TOOL_SSH\0")
+}
+
+nonisolated extension Meerkat_V1_DesktopHostToolAuthState: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DESKTOP_HOST_TOOL_AUTH_STATE_UNSPECIFIED\0\u{1}DESKTOP_HOST_TOOL_AUTH_STATE_NOT_APPLICABLE\0\u{1}DESKTOP_HOST_TOOL_AUTH_STATE_AUTHENTICATED\0\u{1}DESKTOP_HOST_TOOL_AUTH_STATE_UNAUTHENTICATED\0")
 }
 
 nonisolated extension Meerkat_V1_DesktopIntegrationAction: SwiftProtobuf._ProtoNameProviding {
@@ -14210,9 +14370,136 @@ nonisolated extension Meerkat_V1_DesktopRuntimeProbe: SwiftProtobuf.Message, Swi
   }
 }
 
+nonisolated extension Meerkat_V1_DesktopResolvedHostTool: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopResolvedHostTool"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}executable\0\u{1}version\0\u{1}auth\0\u{1}account\0\u{1}note\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.executable) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.version) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.auth) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.account) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.note) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.executable.isEmpty {
+      try visitor.visitSingularStringField(value: self.executable, fieldNumber: 1)
+    }
+    if !self.version.isEmpty {
+      try visitor.visitSingularStringField(value: self.version, fieldNumber: 2)
+    }
+    if self.auth != .unspecified {
+      try visitor.visitSingularEnumField(value: self.auth, fieldNumber: 3)
+    }
+    if !self.account.isEmpty {
+      try visitor.visitSingularStringField(value: self.account, fieldNumber: 4)
+    }
+    if !self.note.isEmpty {
+      try visitor.visitSingularStringField(value: self.note, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopResolvedHostTool, rhs: Meerkat_V1_DesktopResolvedHostTool) -> Bool {
+    if lhs.executable != rhs.executable {return false}
+    if lhs.version != rhs.version {return false}
+    if lhs.auth != rhs.auth {return false}
+    if lhs.account != rhs.account {return false}
+    if lhs.note != rhs.note {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Meerkat_V1_DesktopHostToolProbe: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".DesktopHostToolProbe"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tool\0\u{1}busy\0\u{1}resolved\0\u{1}error\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.tool) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.busy) }()
+      case 3: try {
+        var v: Meerkat_V1_DesktopResolvedHostTool?
+        var hadOneofValue = false
+        if let current = self.result {
+          hadOneofValue = true
+          if case .resolved(let m) = current {v = m; self.result = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.result = .resolved(v)
+        }
+      }()
+      case 4: try {
+        var v: Meerkat_V1_Failure?
+        var hadOneofValue = false
+        if let current = self.result {
+          hadOneofValue = true
+          if case .error(let m) = current {v = m; self.result = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.result = .error(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.tool != .unspecified {
+      try visitor.visitSingularEnumField(value: self.tool, fieldNumber: 1)
+    }
+    if self.busy != false {
+      try visitor.visitSingularBoolField(value: self.busy, fieldNumber: 2)
+    }
+    switch self.result {
+    case .resolved?: try {
+      guard case .resolved(let v)? = self.result else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    }()
+    case .error?: try {
+      guard case .error(let v)? = self.result else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case nil: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Meerkat_V1_DesktopHostToolProbe, rhs: Meerkat_V1_DesktopHostToolProbe) -> Bool {
+    if lhs.tool != rhs.tool {return false}
+    if lhs.busy != rhs.busy {return false}
+    if lhs.result != rhs.result {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Meerkat_V1_DesktopRuntimeSnapshot: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DesktopRuntimeSnapshot"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}identity\0\u{1}revision\0\u{3}login_env\0\u{3}login_env_error\0\u{1}probes\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}identity\0\u{1}revision\0\u{3}login_env\0\u{3}login_env_error\0\u{1}probes\0\u{3}host_tools\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14225,6 +14512,7 @@ nonisolated extension Meerkat_V1_DesktopRuntimeSnapshot: SwiftProtobuf.Message, 
       case 3: try { try decoder.decodeSingularEnumField(value: &self.loginEnv) }()
       case 4: try { try decoder.decodeSingularMessageField(value: &self._loginEnvError) }()
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.probes) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.hostTools) }()
       default: break
       }
     }
@@ -14250,6 +14538,9 @@ nonisolated extension Meerkat_V1_DesktopRuntimeSnapshot: SwiftProtobuf.Message, 
     if !self.probes.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.probes, fieldNumber: 5)
     }
+    if !self.hostTools.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.hostTools, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14259,6 +14550,7 @@ nonisolated extension Meerkat_V1_DesktopRuntimeSnapshot: SwiftProtobuf.Message, 
     if lhs.loginEnv != rhs.loginEnv {return false}
     if lhs._loginEnvError != rhs._loginEnvError {return false}
     if lhs.probes != rhs.probes {return false}
+    if lhs.hostTools != rhs.hostTools {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

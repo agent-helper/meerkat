@@ -496,11 +496,62 @@ impl HostCore {
         .collect()
     }
 
+    fn host_tool_probes(&self) -> Vec<wire::HostToolProbe> {
+        use crate::runtime::host_tools::{HostTool, HostToolAuth};
+        let busy = self.runtime_busy || self.runtime_requested;
+        HostTool::ALL
+            .into_iter()
+            .map(|tool| {
+                let wire_tool = match tool {
+                    HostTool::Git => wire::HostTool::Git,
+                    HostTool::Gh => wire::HostTool::Gh,
+                    HostTool::Ssh => wire::HostTool::Ssh,
+                };
+                wire::HostToolProbe {
+                    tool: wire_tool,
+                    busy,
+                    result: self.host_tool_results[tool.index()].as_ref().map(
+                        |result| match result {
+                            Ok(found) => {
+                                let (auth, account, note) = match &found.auth {
+                                    HostToolAuth::NotApplicable => (
+                                        wire::HostToolAuthState::NotApplicable,
+                                        String::new(),
+                                        String::new(),
+                                    ),
+                                    HostToolAuth::Authenticated { account } => (
+                                        wire::HostToolAuthState::Authenticated,
+                                        account.clone(),
+                                        String::new(),
+                                    ),
+                                    HostToolAuth::Unauthenticated { note } => (
+                                        wire::HostToolAuthState::Unauthenticated,
+                                        String::new(),
+                                        note.clone(),
+                                    ),
+                                };
+                                Ok(wire::ResolvedHostTool {
+                                    executable: found.executable.to_string_lossy().into_owned(),
+                                    version: found.version.clone(),
+                                    auth,
+                                    account,
+                                    note,
+                                })
+                            }
+                            Err(error) => Err(operation_failure(error.code, &error.message)),
+                        },
+                    ),
+                }
+            })
+            .collect()
+    }
+
     pub(super) fn runtime_revision(&self) -> u64 {
         fingerprint((
             self.runtime_generation,
             self.runtime_busy,
             debug_hash(&self.runtime_results),
+            debug_hash(&self.host_tool_results),
         ))
     }
 
@@ -528,6 +579,7 @@ impl HostCore {
                     login_env,
                     login_env_error,
                     probes: self.runtime_probes(),
+                    host_tools: self.host_tool_probes(),
                 }))
             }
             wire::RuntimeOperation::Detect => {

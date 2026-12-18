@@ -75,14 +75,11 @@ struct Git<'a> {
 impl<'a> Git<'a> {
     fn command_context(dir: &'a Path, timeout: Duration) -> Result<Self> {
         let search = SearchPaths::system();
-        let name = if cfg!(windows) { "git.exe" } else { "git" };
-        let exe = search
-            .path
-            .iter()
-            .chain(&search.install_dirs)
-            .map(|p| p.join(name))
-            .find(|p| p.is_absolute() && p.is_file())
-            .ok_or("Git executable unavailable")?;
+        let exe = crate::runtime::host_tools::find_executable(
+            &search,
+            crate::runtime::host_tools::HostTool::Git,
+        )
+        .ok_or("Git executable unavailable")?;
         Ok(Self {
             dir,
             exe,

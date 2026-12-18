@@ -15,9 +15,10 @@ use crate::hosts::{Hosts, OperationStatus, Ticket};
 use meerkat_client::{CachedResource, ConnectionState, NotSentReason};
 use meerkat_protocol::view::{
     ClientOperation, ClientReplyPayload, Epoch, GlobalResource, HostId, HostSettings,
-    HostSettingsPatch, HostSettingsSnapshot, IntegrationAction, IntegrationJob,
-    IntegrationOperation, IntegrationSnapshot, IntegrationStatus, ManagementJobState,
-    OperationFailure, Provider, ResourceKey, RuntimeOperation, RuntimeProbe, RuntimeSnapshot,
+    HostSettingsPatch, HostSettingsSnapshot, HostTool, HostToolProbe, IntegrationAction,
+    IntegrationJob, IntegrationOperation, IntegrationSnapshot, IntegrationStatus,
+    ManagementJobState, OperationFailure, Provider, ResourceKey, RuntimeOperation, RuntimeProbe,
+    RuntimeSnapshot,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -268,6 +269,14 @@ impl State {
             .find(|probe| probe.provider == provider)
     }
 
+    /// What the Host found of basic CLI dependency `tool`.
+    pub(crate) fn host_tool_probe(&self, tool: HostTool) -> Option<&HostToolProbe> {
+        self.runtimes()?
+            .host_tools
+            .iter()
+            .find(|probe| probe.tool == tool)
+    }
+
     /// Whether the Host is detecting runtimes, or a detection asked has not been answered.
     pub(crate) fn detecting_runtimes(&self) -> bool {
         let asked = [
@@ -278,9 +287,10 @@ impl State {
         .flatten()
         .any(|ticket| asked(&self.hosts, ticket).is_some_and(|asked| asked.waiting()));
         asked
-            || self
-                .runtimes()
-                .is_some_and(|runtimes| runtimes.probes.iter().any(|probe| probe.busy))
+            || self.runtimes().is_some_and(|runtimes| {
+                runtimes.probes.iter().any(|probe| probe.busy)
+                    || runtimes.host_tools.iter().any(|probe| probe.busy)
+            })
     }
 
     /// How a request of this area stands.

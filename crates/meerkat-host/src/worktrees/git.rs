@@ -35,13 +35,7 @@ pub struct Git {
 
 pub fn locate() -> Result<Git, String> {
     let paths = SearchPaths::system();
-    let name = if cfg!(windows) { "git.exe" } else { "git" };
-    paths
-        .path
-        .iter()
-        .chain(&paths.install_dirs)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+    crate::runtime::host_tools::find_executable(&paths, crate::runtime::host_tools::HostTool::Git)
         .map(|exe| Git {
             exe,
             env: login_env::current(),

@@ -43,6 +43,14 @@ pub enum Input {
     /// What the read of the image file a protocol client's preview links to found.
     FilePreviewImageRead(u64, Box<crate::preview::ImageFile>),
     RuntimeDetected(Provider, u64, Result<ResolvedRuntime, String>),
+    HostToolDetected(
+        crate::runtime::host_tools::HostTool,
+        u64,
+        Result<
+            crate::runtime::host_tools::ResolvedHostTool,
+            crate::runtime::host_tools::HostToolError,
+        >,
+    ),
     RuntimeDetectionFinished,
     /// The listed project folders that no longer exist, as the check of this generation
     /// found.

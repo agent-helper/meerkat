@@ -1,4 +1,5 @@
 //! Discover installed engines; never attach to an existing desktop/terminal session.
+pub mod host_tools;
 pub mod login_env;
 use serde::{Deserialize, Serialize};
 use std::{

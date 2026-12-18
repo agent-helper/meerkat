@@ -4088,6 +4088,45 @@ pub mod desktop_runtime_probe {
         Error(super::Failure),
     }
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopResolvedHostTool {
+    /// Host path, at most 32768 UTF-8 bytes; never resolved on the client.
+    #[prost(string, tag = "1")]
+    pub executable: ::prost::alloc::string::String,
+    /// At most 16384 UTF-8 bytes. Empty output is preserved, not fabricated.
+    #[prost(string, tag = "2")]
+    pub version: ::prost::alloc::string::String,
+    #[prost(enumeration = "DesktopHostToolAuthState", tag = "3")]
+    pub auth: i32,
+    /// Account login name when authenticated (e.g. GitHub handle), at most 256 UTF-8 bytes.
+    #[prost(string, tag = "4")]
+    pub account: ::prost::alloc::string::String,
+    /// Optional diagnostic note (e.g. why authentication is missing or failed), at most 1024 UTF-8 bytes.
+    #[prost(string, tag = "5")]
+    pub note: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DesktopHostToolProbe {
+    #[prost(enumeration = "DesktopHostTool", tag = "1")]
+    pub tool: i32,
+    /// May retain the previous outcome while a new probe is running.
+    #[prost(bool, tag = "2")]
+    pub busy: bool,
+    /// Absent means no probe result yet, not success or missing.
+    #[prost(oneof = "desktop_host_tool_probe::Result", tags = "3, 4")]
+    pub result: ::core::option::Option<desktop_host_tool_probe::Result>,
+}
+/// Nested message and enum types in `DesktopHostToolProbe`.
+pub mod desktop_host_tool_probe {
+    /// Absent means no probe result yet, not success or missing.
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Result {
+        #[prost(message, tag = "3")]
+        Resolved(super::DesktopResolvedHostTool),
+        #[prost(message, tag = "4")]
+        Error(super::Failure),
+    }
+}
 /// No environment variables or credentials are exposed through this projection.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DesktopRuntimeSnapshot {
@@ -4103,6 +4142,9 @@ pub struct DesktopRuntimeSnapshot {
     /// At most one entry per provider; missing entry means not known yet.
     #[prost(message, repeated, tag = "5")]
     pub probes: ::prost::alloc::vec::Vec<DesktopRuntimeProbe>,
+    /// Host basic CLI dependencies (git, gh, ssh); empty on older Hosts.
+    #[prost(message, repeated, tag = "6")]
+    pub host_tools: ::prost::alloc::vec::Vec<DesktopHostToolProbe>,
 }
 /// Succeeded means both providers resolved, not merely that the worker returned.
 /// Failed preserves all completed outcomes, including partial success.
@@ -5694,6 +5736,70 @@ impl DesktopLoginEnvironmentState {
             "DESKTOP_LOGIN_ENVIRONMENT_STATE_PENDING" => Some(Self::Pending),
             "DESKTOP_LOGIN_ENVIRONMENT_STATE_READY" => Some(Self::Ready),
             "DESKTOP_LOGIN_ENVIRONMENT_STATE_FALLBACK" => Some(Self::Fallback),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum DesktopHostTool {
+    Unspecified = 0,
+    Git = 1,
+    Gh = 2,
+    Ssh = 3,
+}
+impl DesktopHostTool {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "DESKTOP_HOST_TOOL_UNSPECIFIED",
+            Self::Git => "DESKTOP_HOST_TOOL_GIT",
+            Self::Gh => "DESKTOP_HOST_TOOL_GH",
+            Self::Ssh => "DESKTOP_HOST_TOOL_SSH",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "DESKTOP_HOST_TOOL_UNSPECIFIED" => Some(Self::Unspecified),
+            "DESKTOP_HOST_TOOL_GIT" => Some(Self::Git),
+            "DESKTOP_HOST_TOOL_GH" => Some(Self::Gh),
+            "DESKTOP_HOST_TOOL_SSH" => Some(Self::Ssh),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum DesktopHostToolAuthState {
+    Unspecified = 0,
+    NotApplicable = 1,
+    Authenticated = 2,
+    Unauthenticated = 3,
+}
+impl DesktopHostToolAuthState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "DESKTOP_HOST_TOOL_AUTH_STATE_UNSPECIFIED",
+            Self::NotApplicable => "DESKTOP_HOST_TOOL_AUTH_STATE_NOT_APPLICABLE",
+            Self::Authenticated => "DESKTOP_HOST_TOOL_AUTH_STATE_AUTHENTICATED",
+            Self::Unauthenticated => "DESKTOP_HOST_TOOL_AUTH_STATE_UNAUTHENTICATED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "DESKTOP_HOST_TOOL_AUTH_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "DESKTOP_HOST_TOOL_AUTH_STATE_NOT_APPLICABLE" => Some(Self::NotApplicable),
+            "DESKTOP_HOST_TOOL_AUTH_STATE_AUTHENTICATED" => Some(Self::Authenticated),
+            "DESKTOP_HOST_TOOL_AUTH_STATE_UNAUTHENTICATED" => Some(Self::Unauthenticated),
             _ => None,
         }
     }

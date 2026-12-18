@@ -426,6 +426,24 @@ impl HostCore {
                         Err(e) => allowance.text(e)?,
                     }
                 }
+                for result in self.host_tool_results.iter().flatten() {
+                    match result {
+                        Ok(r) => {
+                            allowance.source(r.executable.as_os_str().len().saturating_mul(3))?;
+                            allowance.text(&r.version)?;
+                            match &r.auth {
+                                crate::runtime::host_tools::HostToolAuth::NotApplicable => {}
+                                crate::runtime::host_tools::HostToolAuth::Authenticated {
+                                    account,
+                                } => allowance.text(account)?,
+                                crate::runtime::host_tools::HostToolAuth::Unauthenticated {
+                                    note,
+                                } => allowance.text(note)?,
+                            }
+                        }
+                        Err(e) => allowance.text(&e.message)?,
+                    }
+                }
                 self.preflight_settings(&mut allowance)?;
                 if let crate::host_core::LoginEnvStatus::Fallback(e) = &self.login_env {
                     allowance.text(e)?;

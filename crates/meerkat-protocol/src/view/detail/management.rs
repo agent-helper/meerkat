@@ -20,6 +20,40 @@ display_enum!(
     pb::DesktopIntegrationState,
     [Missing, Installed, Outdated, Unavailable]
 );
+display_enum!(
+    HostToolAuthState,
+    pb::DesktopHostToolAuthState,
+    [NotApplicable, Authenticated, Unauthenticated]
+);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HostTool {
+    Git,
+    Gh,
+    Ssh,
+}
+
+impl TryFrom<i32> for HostTool {
+    type Error = ProtocolError;
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match pb::DesktopHostTool::try_from(value) {
+            Ok(pb::DesktopHostTool::Git) => Ok(Self::Git),
+            Ok(pb::DesktopHostTool::Gh) => Ok(Self::Gh),
+            Ok(pb::DesktopHostTool::Ssh) => Ok(Self::Ssh),
+            _ => Err(ProtocolError::InvalidField("host_tool")),
+        }
+    }
+}
+
+impl From<HostTool> for pb::DesktopHostTool {
+    fn from(value: HostTool) -> Self {
+        match value {
+            HostTool::Git => Self::Git,
+            HostTool::Gh => Self::Gh,
+            HostTool::Ssh => Self::Ssh,
+        }
+    }
+}
 
 fn identity(value: Option<pb::HostIdentity>) -> Result<HostIdentity, ProtocolError> {
     value
@@ -128,12 +162,108 @@ fn probes(values: Vec<pb::DesktopRuntimeProbe>) -> Result<Vec<RuntimeProbe>, Pro
     Ok(values)
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedHostTool {
+    pub executable: String,
+    pub version: String,
+    pub auth: HostToolAuthState,
+    pub account: String,
+    pub note: String,
+}
+impl TryFrom<pb::DesktopResolvedHostTool> for ResolvedHostTool {
+    type Error = ProtocolError;
+    fn try_from(value: pb::DesktopResolvedHostTool) -> Result<Self, Self::Error> {
+        validate_text(&value.executable, "host_tool_executable", 32768)?;
+        if value.version.len() > 16384 {
+            return Err(ProtocolError::InvalidField("host_tool_version"));
+        }
+        if value.account.len() > 256 || value.account.chars().any(char::is_control) {
+            return Err(ProtocolError::InvalidField("host_tool_account"));
+        }
+        if value.note.len() > 1024 {
+            return Err(ProtocolError::InvalidField("host_tool_note"));
+        }
+        Ok(Self {
+            executable: value.executable,
+            version: value.version,
+            auth: value.auth.into(),
+            account: value.account,
+            note: value.note,
+        })
+    }
+}
+impl From<ResolvedHostTool> for pb::DesktopResolvedHostTool {
+    fn from(value: ResolvedHostTool) -> Self {
+        Self {
+            executable: value.executable,
+            version: value.version,
+            auth: value.auth.into(),
+            account: value.account,
+            note: value.note,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostToolProbe {
+    pub tool: HostTool,
+    pub busy: bool,
+    pub result: Option<Result<ResolvedHostTool, OperationFailure>>,
+}
+impl TryFrom<pb::DesktopHostToolProbe> for HostToolProbe {
+    type Error = ProtocolError;
+    fn try_from(value: pb::DesktopHostToolProbe) -> Result<Self, Self::Error> {
+        use pb::desktop_host_tool_probe::Result;
+        Ok(Self {
+            tool: value.tool.try_into()?,
+            busy: value.busy,
+            result: value
+                .result
+                .map(|r| match r {
+                    Result::Resolved(resolved) => resolved.try_into().map(Ok),
+                    Result::Error(error) => error.try_into().map(Err),
+                })
+                .transpose()?,
+        })
+    }
+}
+impl From<HostToolProbe> for pb::DesktopHostToolProbe {
+    fn from(value: HostToolProbe) -> Self {
+        use pb::desktop_host_tool_probe::Result;
+        Self {
+            tool: pb::DesktopHostTool::from(value.tool) as i32,
+            busy: value.busy,
+            result: value.result.map(|r| match r {
+                Ok(resolved) => Result::Resolved(resolved.into()),
+                Err(error) => Result::Error(error.into()),
+            }),
+        }
+    }
+}
+fn host_tool_probes(
+    values: Vec<pb::DesktopHostToolProbe>,
+) -> Result<Vec<HostToolProbe>, ProtocolError> {
+    if values.len() > 3 {
+        return Err(ProtocolError::InvalidField("host_tool_limit"));
+    }
+    let values = values
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect::<Result<Vec<HostToolProbe>, _>>()?;
+    let mut seen = HashSet::new();
+    for probe in &values {
+        if !seen.insert(probe.tool) {
+            return Err(ProtocolError::InvalidField("duplicate_host_tool"));
+        }
+    }
+    Ok(values)
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeSnapshot {
     pub identity: HostIdentity,
     pub revision: u64,
     pub login_env: LoginEnvironmentState,
     pub login_env_error: Option<OperationFailure>,
     pub probes: Vec<RuntimeProbe>,
+    pub host_tools: Vec<HostToolProbe>,
 }
 impl TryFrom<pb::DesktopRuntimeSnapshot> for RuntimeSnapshot {
     type Error = ProtocolError;
@@ -156,6 +286,7 @@ impl TryFrom<pb::DesktopRuntimeSnapshot> for RuntimeSnapshot {
             login_env,
             login_env_error: value.login_env_error.map(TryInto::try_into).transpose()?,
             probes: probes(value.probes)?,
+            host_tools: host_tool_probes(value.host_tools)?,
         })
     }
 }
@@ -167,6 +298,7 @@ impl From<RuntimeSnapshot> for pb::DesktopRuntimeSnapshot {
             login_env: value.login_env.into(),
             login_env_error: value.login_env_error.map(Into::into),
             probes: value.probes.into_iter().map(Into::into).collect(),
+            host_tools: value.host_tools.into_iter().map(Into::into).collect(),
         }
     }
 }

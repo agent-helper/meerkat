@@ -282,6 +282,7 @@ pub(crate) fn runtimes(probes: Vec<RuntimeProbe>) -> ClientReplyPayload {
         login_env: LoginEnvironmentState::Ready,
         login_env_error: None,
         probes,
+        host_tools: Vec::new(),
     }))
 }
 

@@ -597,34 +597,55 @@ impl Effects {
     }
 }
 
-/// Finds both Agents' runtimes (the user's paths first, then the cached ones) and reports
-/// each, then that detection finished.
+/// Finds the Agents' runtimes (the user's paths first, then the cached ones) and the
+/// Host's basic CLI tools (`git`, `gh`, `ssh`), reporting each, then that detection finished.
 fn detect_runtimes(
     inbox: &Inbox,
     generation: u64,
     paths: crate::runtime::RuntimePaths,
     cache: crate::runtime::RuntimePaths,
 ) {
-    use crate::runtime::{Provider, RuntimeResolver};
+    use crate::runtime::{
+        Provider, RuntimeResolver,
+        host_tools::{HostTool, HostToolError, log_startup_report, probe_system},
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     match runtime {
         Ok(runtime) => runtime.block_on(async {
             let resolver = RuntimeResolver::default();
-            for provider in [Provider::Codex, Provider::Claude, Provider::Antigravity] {
-                let result = resolver
-                    .resolve_cached(provider, paths.get(provider), cache.get(provider))
-                    .await;
-                inbox.input(Input::RuntimeDetected(provider, generation, result));
-            }
+            let agents = async {
+                for provider in [Provider::Codex, Provider::Claude, Provider::Antigravity] {
+                    let result = resolver
+                        .resolve_cached(provider, paths.get(provider), cache.get(provider))
+                        .await;
+                    inbox.input(Input::RuntimeDetected(provider, generation, result));
+                }
+            };
+            let tools = async {
+                let results = probe_system().await;
+                log_startup_report(&results);
+                for (tool, result) in results {
+                    inbox.input(Input::HostToolDetected(tool, generation, result));
+                }
+            };
+            tokio::join!(agents, tools);
         }),
         Err(error) => {
+            let message = format!("Cannot start runtime detection: {error}");
             for provider in [Provider::Codex, Provider::Claude, Provider::Antigravity] {
                 inbox.input(Input::RuntimeDetected(
                     provider,
                     generation,
-                    Err(format!("Cannot start runtime detection: {error}")),
+                    Err(message.clone()),
+                ));
+            }
+            for tool in HostTool::ALL {
+                inbox.input(Input::HostToolDetected(
+                    tool,
+                    generation,
+                    Err(HostToolError::probe_failed(message.clone())),
                 ));
             }
         }

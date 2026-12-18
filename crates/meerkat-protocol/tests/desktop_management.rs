@@ -48,6 +48,35 @@ fn runtime_snapshot() -> RuntimeSnapshot {
                 result: Some(Err(failure())),
             },
         ],
+        host_tools: vec![
+            HostToolProbe {
+                tool: HostTool::Git,
+                busy: false,
+                result: Some(Ok(ResolvedHostTool {
+                    executable: "/usr/bin/git".into(),
+                    version: "git version 2.47.1".into(),
+                    auth: HostToolAuthState::NotApplicable,
+                    account: String::new(),
+                    note: String::new(),
+                })),
+            },
+            HostToolProbe {
+                tool: HostTool::Gh,
+                busy: false,
+                result: Some(Ok(ResolvedHostTool {
+                    executable: "/opt/homebrew/bin/gh".into(),
+                    version: "gh version 2.65.0".into(),
+                    auth: HostToolAuthState::Authenticated,
+                    account: "octocat".into(),
+                    note: String::new(),
+                })),
+            },
+            HostToolProbe {
+                tool: HostTool::Ssh,
+                busy: false,
+                result: Some(Err(failure())),
+            },
+        ],
     }
 }
 #[test]
