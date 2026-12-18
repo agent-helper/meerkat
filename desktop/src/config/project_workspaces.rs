@@ -87,6 +87,11 @@ pub struct Catalog {
 #[derive(Clone, Debug)]
 pub enum Edit {
     HostOrder(HostId, Vec<String>),
+    MoveWorkspace {
+        source: u64,
+        target: u64,
+        after: bool,
+    },
     MoveProject {
         workspace: u64,
         source: u64,
@@ -188,6 +193,29 @@ impl Catalog {
         let workspace = match edit {
             Edit::HostOrder(host, order) => {
                 catalog.host_orders.insert(host.as_str().into(), order);
+                None
+            }
+            Edit::MoveWorkspace {
+                source,
+                target,
+                after,
+            } => {
+                let from = catalog
+                    .workspaces
+                    .iter()
+                    .position(|w| w.id == source)
+                    .ok_or(Problem::Missing)?;
+                let to = catalog
+                    .workspaces
+                    .iter()
+                    .position(|w| w.id == target)
+                    .ok_or(Problem::Missing)?;
+                if from != to {
+                    let workspace = catalog.workspaces.remove(from);
+                    catalog
+                        .workspaces
+                        .insert(to + usize::from(after) - usize::from(from < to), workspace);
+                }
                 None
             }
             Edit::MoveProject {
@@ -452,6 +480,48 @@ mod reorder_tests {
                 .map(Project::id)
                 .collect::<Vec<_>>(),
             [ids[2], ids[0], ids[1]]
+        );
+    }
+
+    #[test]
+    fn move_workspace_reorders_workspaces_and_round_trips() {
+        let (catalog, first) = Catalog::default()
+            .edited(Edit::Create("Alpha".into()))
+            .unwrap();
+        let (catalog, second) = catalog.edited(Edit::Create("Beta".into())).unwrap();
+        let (catalog, third) = catalog.edited(Edit::Create("Gamma".into())).unwrap();
+        let (first, second, third) = (first.unwrap(), second.unwrap(), third.unwrap());
+        let (catalog, _) = catalog
+            .edited(Edit::MoveWorkspace {
+                source: third,
+                target: first,
+                after: false,
+            })
+            .unwrap();
+        assert_eq!(
+            catalog
+                .items()
+                .iter()
+                .map(Workspace::id)
+                .collect::<Vec<_>>(),
+            [third, first, second]
+        );
+        let (catalog, _) = catalog
+            .edited(Edit::MoveWorkspace {
+                source: third,
+                target: second,
+                after: true,
+            })
+            .unwrap();
+        let restored: Catalog =
+            serde_json::from_slice(&serde_json::to_vec(&catalog).unwrap()).unwrap();
+        assert_eq!(
+            restored
+                .items()
+                .iter()
+                .map(Workspace::id)
+                .collect::<Vec<_>>(),
+            [first, second, third]
         );
     }
 }

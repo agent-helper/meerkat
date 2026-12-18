@@ -9,9 +9,21 @@ impl State {
             .or_else(|| catalog.items().first())
     }
 
+    pub(super) fn set_sidebar_workspaces(&mut self, show: bool) {
+        self.sidebar_workspaces = show;
+        if self.config.sidebar_workspaces != show {
+            self.config.sidebar_workspaces = show;
+            self.changed();
+        }
+    }
+
     pub(super) fn select_project_workspace(&mut self, id: u64) {
         if self.config.project_workspaces.get(id).is_some() {
             self.sidebar_workspace = Some(id);
+            if self.config.sidebar_workspace != Some(id) {
+                self.config.sidebar_workspace = Some(id);
+                self.changed();
+            }
         }
     }
 
@@ -28,6 +40,10 @@ impl State {
             return;
         }
         let creating = matches!(edit, Edit::Create(_));
+        let removing = match edit {
+            Edit::Remove(id) => Some(id),
+            _ => None,
+        };
         let result = self
             .config
             .project_workspaces
@@ -36,17 +52,33 @@ impl State {
         let result = result.and_then(|(catalog, active)| {
             let mut config = self.config.clone();
             config.project_workspaces = catalog;
+            if let Some(id) = active
+                && (creating || !self.settings_open)
+            {
+                config.sidebar_workspace = Some(id);
+            } else if removing.is_some()
+                && config
+                    .sidebar_workspace
+                    .is_some_and(|id| config.project_workspaces.get(id).is_none())
+            {
+                config.sidebar_workspace =
+                    config.project_workspaces.items().first().map(Workspace::id);
+            }
             config.save(&self.config_path)?;
             self.config = config;
+            self.sidebar_workspace = self
+                .config
+                .sidebar_workspace
+                .filter(|id| self.config.project_workspaces.get(*id).is_some());
             self.position_autosave = true;
             if let Some(id) = active {
                 if creating {
-                    self.select_project_workspace(id);
+                    self.sidebar_workspace = Some(id);
                     self.apply(crate::tray::Action::OpenSettingsPage(
                         super::SettingsPage::Workspace(id),
                     ));
                 } else if !self.settings_open {
-                    self.select_project_workspace(id);
+                    self.sidebar_workspace = Some(id);
                 }
             }
             self.project_workspaces_revision = self.project_workspaces_revision.wrapping_add(1);

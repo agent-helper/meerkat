@@ -271,6 +271,12 @@ pub struct Config {
     /// Whether the main window shows the sidebar: the history of conversations by Host and
     /// project. Off by default: tabs fill the window, and the search center finds sessions.
     pub show_history: bool,
+    /// Whether the sidebar shows workspaces instead of Host projects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sidebar_workspaces: bool,
+    /// Last selected workspace ID in the sidebar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_workspace: Option<u64>,
     pub session_fold_strategy: SessionFoldStrategy,
     /// Restore the previous conversation tabs and pane layout at startup.
     pub restore_sessions: bool,
@@ -322,6 +328,8 @@ impl Default for Config {
             host_update_notices_seen: Vec::new(),
             local_host_prepared: false,
             show_history: false,
+            sidebar_workspaces: false,
+            sidebar_workspace: None,
             restore_sessions: true,
             session_fold_strategy: SessionFoldStrategy::default(),
             external_sessions: ExternalSessions::default(),

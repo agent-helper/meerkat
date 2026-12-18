@@ -913,6 +913,40 @@ fn copy_dialog(
                     targets: destinations,
                 }
             });
+        let all_files_selected = !paths.is_empty() && selected.files.len() == paths.len();
+        let file_count = paths.len();
+        let toggle_files = draft.clone();
+        let files_header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .text_sm()
+            .child(div().text_color(cx.theme().muted_foreground).child(format!(
+                "{} ({}/{})",
+                locale.text("Changed files", "改动文件"),
+                selected.files.len(),
+                file_count
+            )))
+            .child(
+                Button::new("diff-files-toggle-all")
+                    .xsmall()
+                    .ghost()
+                    .label(if all_files_selected {
+                        locale.text("Deselect all", "取消全选")
+                    } else {
+                        locale.text("Select all", "全选")
+                    })
+                    .on_click(move |_, window, cx| {
+                        toggle_files.update(cx, |d, _| {
+                            if all_files_selected {
+                                d.files.clear();
+                            } else {
+                                d.files = (0..file_count).collect();
+                            }
+                        });
+                        window.refresh();
+                    }),
+            );
         dialog
             .title(locale.text("Copy local Diff", "复制本地 Diff"))
             .width(px(500.))
@@ -929,6 +963,7 @@ fn copy_dialog(
                             "请先关联已连接的远程位置。",
                         ))
                     })
+                    .child(files_header)
                     .child(list)
                     .children(
                         problem

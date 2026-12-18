@@ -166,13 +166,54 @@ pub(in crate::gpui_dev) fn render(
         .flex()
         .flex_col();
     if let Some(path) = &browser.selected {
+        let copy_path = path.clone();
+        let copy_path_label = locale.text("Copy path", "复制路径");
+        let copy_content = browser.document.as_ref().map(|doc| doc.text.clone());
+        let copy_content_label = if browser.changes {
+            locale.text("Copy diff", "复制 Diff")
+        } else {
+            locale.text("Copy content", "复制内容")
+        };
         detail = detail.child(
             div()
                 .flex_none()
-                .p_2()
-                .text_sm()
-                .truncate()
-                .child(path.clone()),
+                .flex()
+                .items_center()
+                .gap_1()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .px_2()
+                .py_1()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .truncate()
+                        .child(path.clone()),
+                )
+                .child(
+                    Button::new("remote-copy-path")
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::Copy)
+                        .tooltip(copy_path_label)
+                        .accessibility_label(copy_path_label)
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copy_path.clone()));
+                        }),
+                )
+                .when_some(copy_content, |header, text| {
+                    header.child(
+                        Button::new("remote-copy-content")
+                            .xsmall()
+                            .ghost()
+                            .label(copy_content_label)
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                            }),
+                    )
+                }),
         );
     }
     if let Some(document) = browser.document.clone() {
@@ -186,10 +227,14 @@ pub(in crate::gpui_dev) fn render(
             let widest = document.widest_line;
             let diff = browser.changes;
             let path = browser.selected.as_deref().unwrap_or("");
+            let line_count = document.lines.len();
+            let digits = line_count.max(1).ilog10() + 1;
+            let gutter_width =
+                (cx.theme().mono_font_size * (digits as f32 * 0.67) + px(16.)).max(px(44.));
             detail = detail.child(
                 uniform_list(
                     SharedString::from(format!("remote-preview/{}/{path}", browser.changes)),
-                    document.lines.len(),
+                    line_count,
                     move |range, _, cx| {
                         range
                             .map(|index| {
@@ -198,6 +243,37 @@ pub(in crate::gpui_dev) fn render(
                                     &document.lines,
                                     index,
                                 );
+                                let content: AnyElement = if !diff && !document.tokens.is_empty() {
+                                    let spans = crate::gpui_dev::panel::line_spans(
+                                        &document.tokens,
+                                        document.lines[index],
+                                        line.len(),
+                                    );
+                                    let highlights: Vec<_> = spans
+                                        .into_iter()
+                                        .filter_map(|(span, token)| {
+                                            token.map(|t| {
+                                                (
+                                                    span,
+                                                    HighlightStyle {
+                                                        color: Some(
+                                                            crate::gpui_dev::panel::token_color(
+                                                                Some(t),
+                                                                cx,
+                                                            ),
+                                                        ),
+                                                        ..Default::default()
+                                                    },
+                                                )
+                                            })
+                                        })
+                                        .collect();
+                                    StyledText::new(line.to_owned())
+                                        .with_highlights(highlights)
+                                        .into_any_element()
+                                } else {
+                                    line.to_owned().into_any_element()
+                                };
                                 div()
                                     .flex()
                                     .gap_2()
@@ -212,13 +288,19 @@ pub(in crate::gpui_dev) fn render(
                                     .when(diff && line.starts_with('-'), |row| {
                                         row.text_color(cx.theme().danger)
                                     })
+                                    .when(diff && line.starts_with("@@"), |row| {
+                                        row.text_color(cx.theme().info)
+                                    })
                                     .child(
                                         div()
+                                            .w(gutter_width)
                                             .flex_none()
+                                            .pr_2()
+                                            .text_right()
                                             .text_color(cx.theme().muted_foreground)
                                             .child((index + 1).to_string()),
                                     )
-                                    .child(line.to_owned())
+                                    .child(content)
                             })
                             .collect()
                     },

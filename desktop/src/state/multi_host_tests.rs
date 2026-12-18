@@ -930,16 +930,14 @@ fn workspace_git_copy_exports_selected_files_and_continues_after_one_target_fail
             project_id: "second".into(),
         },
     );
-    assert!(
-        state.workspace_git.log[&17]
-            .iter()
-            .any(|entry| entry.contains(first.path()) && entry.contains("Target HEAD differs"))
-    );
-    assert!(
-        state.workspace_git.log[&17]
-            .iter()
-            .any(|entry| entry.contains(second.path()) && entry.contains("Applied"))
-    );
+    assert!(state.workspace_git.log[&17].iter().any(|entry| {
+        entry.is_error
+            && entry.text.contains(first.path())
+            && entry.text.contains("Target HEAD differs")
+    }));
+    assert!(state.workspace_git.log[&17].iter().any(|entry| {
+        !entry.is_error && entry.text.contains(second.path()) && entry.text.contains("Applied")
+    }));
 }
 
 #[test]
@@ -1173,5 +1171,183 @@ fn remote_workspace_browser_routes_expansion_and_ignores_replaced_previews() {
             .unwrap()
             .text,
         "+hello"
+    );
+}
+
+#[test]
+fn sidebar_workspace_view_and_selection_persist_across_restart() {
+    use meerkat::config::Config;
+    use meerkat::config::project_workspaces::Edit;
+    let (mut state, _dir) = two_hosts(vec![]);
+    state.apply(Action::EditProjectWorkspace(Edit::Create("Alpha".into())));
+    state.apply(Action::EditProjectWorkspace(Edit::Create("Beta".into())));
+    let workspaces = state.config.project_workspaces.items();
+    let alpha = workspaces[0].id();
+    let beta = workspaces[1].id();
+
+    state.apply(Action::SetSidebarWorkspaces(true));
+    state.apply(Action::SelectWorkspace(beta));
+    state.config.save(&state.config_path).unwrap();
+
+    let reloaded = Config::load(&state.config_path).unwrap();
+    assert!(reloaded.sidebar_workspaces);
+    assert_eq!(reloaded.sidebar_workspace, Some(beta));
+
+    let restored = State::new(reloaded, state.config_path.clone(), false, None);
+    assert!(restored.sidebar_workspaces);
+    assert_eq!(
+        restored.active_project_workspace().map(|w| w.id()),
+        Some(beta)
+    );
+
+    // Removing the selected workspace falls back to the first remaining workspace.
+    state.apply(Action::EditProjectWorkspace(Edit::Remove(beta)));
+    let after_remove = Config::load(&state.config_path).unwrap();
+    assert_eq!(after_remove.sidebar_workspace, Some(alpha));
+    assert_eq!(
+        state.active_project_workspace().map(|w| w.id()),
+        Some(alpha)
+    );
+}
+
+#[test]
+fn remote_browser_refresh_preserves_expanded_dirs_and_highlights_code() {
+    use super::workspace_git::{Action as GitAction, browser::Browse};
+    use meerkat::config::project_workspaces::Binding;
+    use meerkat_protocol::view::{
+        ClientReplyPayload, WorkspaceEntry, WorkspaceOperation as Op, WorkspaceReply as Reply,
+    };
+    let (mut state, _dir) = two_hosts(vec![]);
+    let id = "/srv/repo".to_owned();
+    let binding = Binding::new(remote(), id.clone(), id.clone());
+    let answer = |state: &mut State, ticket, reply| {
+        answer_on(
+            state,
+            &remote(),
+            ticket,
+            ClientReplyPayload::Workspace(Box::new(reply)),
+        )
+    };
+    let browse = |state: &mut State, action| {
+        state.apply(Action::WorkspaceGit(GitAction::Browse(action)));
+    };
+
+    browse(&mut state, Browse::Open(1, binding));
+    let root = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::ListDirectory {
+            project_id: id.clone(),
+            path: String::new(),
+        },
+    );
+    answer(
+        &mut state,
+        root,
+        Reply::Directory(vec![WorkspaceEntry {
+            name: "src".into(),
+            directory: true,
+        }]),
+    );
+    browse(&mut state, Browse::Toggle("src".into()));
+    let src = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::ListDirectory {
+            project_id: id.clone(),
+            path: "src".into(),
+        },
+    );
+    answer(
+        &mut state,
+        src,
+        Reply::Directory(vec![WorkspaceEntry {
+            name: "lib.rs".into(),
+            directory: false,
+        }]),
+    );
+    browse(&mut state, Browse::Preview("src/lib.rs".into()));
+    let preview = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::PreviewFile {
+            project_id: id.clone(),
+            path: "src/lib.rs".into(),
+        },
+    );
+    answer(&mut state, preview, Reply::Text("pub fn hi() {}\n".into()));
+    let doc = state
+        .workspace_git
+        .browser
+        .as_ref()
+        .unwrap()
+        .document
+        .as_ref()
+        .unwrap();
+    assert!(!doc.tokens.is_empty());
+
+    // Refresh should re-fetch root, expanded `src`, and selected `src/lib.rs` without clearing selection.
+    browse(&mut state, Browse::Refresh);
+    assert_eq!(
+        state
+            .workspace_git
+            .browser
+            .as_ref()
+            .unwrap()
+            .selected
+            .as_deref(),
+        Some("src/lib.rs")
+    );
+    let root_refresh = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::ListDirectory {
+            project_id: id.clone(),
+            path: String::new(),
+        },
+    );
+    answer(
+        &mut state,
+        root_refresh,
+        Reply::Directory(vec![WorkspaceEntry {
+            name: "src".into(),
+            directory: true,
+        }]),
+    );
+    let src_refresh = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::ListDirectory {
+            project_id: id.clone(),
+            path: "src".into(),
+        },
+    );
+    answer(
+        &mut state,
+        src_refresh,
+        Reply::Directory(vec![WorkspaceEntry {
+            name: "lib.rs".into(),
+            directory: false,
+        }]),
+    );
+    let file_refresh = only_workspace_git_request(
+        &mut state,
+        remote(),
+        Op::PreviewFile {
+            project_id: id,
+            path: "src/lib.rs".into(),
+        },
+    );
+    answer(
+        &mut state,
+        file_refresh,
+        Reply::Text("pub fn updated() {}\n".into()),
+    );
+    let browser = state.workspace_git.browser.as_ref().unwrap();
+    assert_eq!(browser.rows.len(), 2);
+    assert!(browser.rows[0].expanded);
+    assert_eq!(
+        browser.document.as_ref().unwrap().text,
+        "pub fn updated() {}\n"
     );
 }

@@ -158,10 +158,48 @@ fn open(
                 "没有可同步到此主机且具备 Git 远端的项目。",
             ));
         } else if !available.is_empty() {
-            body = body.child(locale.text(
-                "Select projects to clone from their pushed commits.",
-                "选择要从已推送提交克隆的项目。",
-            ));
+            let selected_count = available
+                .iter()
+                .filter(|item| selections.read(cx).contains(&item.project))
+                .count();
+            let all_selected = selected_count == available.len();
+            let toggle_entries = Arc::clone(&available);
+            let toggle_selections = selections.clone();
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(locale.text(
+                        "Select projects to clone from their pushed commits.",
+                        "选择要从已推送提交克隆的项目。",
+                    ))
+                    .child(
+                        Button::new("batch-sync-toggle-all")
+                            .xsmall()
+                            .ghost()
+                            .label(if all_selected {
+                                locale.text("Deselect all", "取消全选")
+                            } else {
+                                locale.text("Select all", "全选")
+                            })
+                            .on_click(move |_, window, cx| {
+                                toggle_selections.update(cx, |set, _| {
+                                    if all_selected {
+                                        for item in toggle_entries.iter() {
+                                            set.remove(&item.project);
+                                        }
+                                    } else {
+                                        for item in toggle_entries.iter() {
+                                            set.insert(item.project);
+                                        }
+                                    }
+                                });
+                                window.refresh();
+                            }),
+                    ),
+            );
             let entries = Arc::clone(&available);
             let selected = selections.clone();
             let branch_choices = branch_selections.clone();

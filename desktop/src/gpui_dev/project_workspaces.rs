@@ -33,21 +33,42 @@ enum Target {
 
 pub(super) fn sidebar_controls(view: &Conversation, cx: &mut Context<Conversation>) -> Div {
     let locale = view.state.locale();
+    let refreshing = view.state.hosts.listed().any(|slot| {
+        view.state
+            .history(&slot.host_id)
+            .is_some_and(|h| h.refreshing)
+    });
+    let refresh = Button::new("refresh-history")
+        .xsmall()
+        .ghost()
+        .icon(IconName::RefreshCw)
+        .loading(refreshing)
+        .disabled(refreshing)
+        .tooltip(locale.text("Refresh", "刷新"))
+        .accessibility_label(locale.text("Refresh", "刷新"))
+        .on_click(cx.listener(|view, _, window, cx| {
+            view.dispatch(DesktopAction::RefreshHistory, window, cx)
+        }));
     let row = div().flex().items_center().gap_1().px_3().pb_1p5();
     let Some(workspace) = view.state.active_project_workspace() else {
-        return row.child(
-            edit_button(
-                "create-workspace",
-                locale.text("New workspace", "新建工作区"),
-                Target::Workspace(None),
-                cx,
+        return row
+            .child(
+                div().flex_1().min_w_0().child(
+                    edit_button(
+                        "create-workspace",
+                        locale.text("New workspace", "新建工作区"),
+                        Target::Workspace(None),
+                        cx,
+                    )
+                    .icon(IconName::Plus),
+                ),
             )
-            .icon(IconName::Plus),
-        );
+            .child(refresh);
     };
     let id = workspace.id();
     let entity = cx.weak_entity();
     row.child(div().flex_1().min_w_0().child(picker(view, cx)))
+        .child(refresh)
         .child(
             Button::new("workspace-actions")
                 .small()
@@ -67,6 +88,11 @@ pub(super) fn sidebar_controls(view: &Conversation, cx: &mut Context<Conversatio
                     .item(edit_item(
                         locale.text("Rename workspace", "重命名工作区"),
                         Target::Workspace(Some(id)),
+                        &entity,
+                    ))
+                    .item(edit_item(
+                        locale.text("New workspace", "新建工作区"),
+                        Target::Workspace(None),
                         &entity,
                     ))
                     .separator()
@@ -166,16 +192,43 @@ fn project_count(workspace: &Workspace, locale: Locale) -> String {
     )
 }
 
+fn workspace_summary(workspace: &Workspace, locale: Locale) -> String {
+    let projects = project_count(workspace, locale);
+    let locations: usize = workspace
+        .projects()
+        .iter()
+        .map(|project| project.bindings().len())
+        .sum();
+    if locations == 0 {
+        projects
+    } else {
+        format!(
+            "{projects} · {locations} {}",
+            locale.text(
+                if locations == 1 {
+                    "location"
+                } else {
+                    "locations"
+                },
+                "个位置"
+            )
+        )
+    }
+}
+
 pub(super) fn render_list(view: &Conversation, cx: &mut Context<Conversation>) -> Div {
     let locale = view.state.locale();
     let items = view.state.config.project_workspaces.items();
+    let reorderable = items.len() > 1;
     let mut rows = Vec::with_capacity(items.len());
-    for workspace in items {
+    for (index, workspace) in items.iter().enumerate() {
         let id = workspace.id();
         let name = workspace.name().to_owned();
-        let count = project_count(workspace, locale);
-        rows.push(
-            div().child(
+        let summary = workspace_summary(workspace, locale);
+        let prev_id = index.checked_sub(1).map(|i| items[i].id());
+        let next_id = items.get(index + 1).map(Workspace::id);
+        let mut row = div().flex().items_center().gap_1().pr_2().child(
+            div().flex_1().min_w_0().child(
                 Button::new(SharedString::from(format!("workspace-details/{id}")))
                     .ghost()
                     .w_full()
@@ -187,7 +240,7 @@ pub(super) fn render_list(view: &Conversation, cx: &mut Context<Conversation>) -
                         div()
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
-                            .child(count),
+                            .child(summary),
                     )
                     .child(Icon::new(IconName::ChevronRight).size_4())
                     .on_click(cx.listener(move |view, _, window, cx| {
@@ -199,6 +252,56 @@ pub(super) fn render_list(view: &Conversation, cx: &mut Context<Conversation>) -
                     })),
             ),
         );
+        if reorderable {
+            let move_up_label = locale.text("Move workspace up", "上移工作区");
+            let move_down_label = locale.text("Move workspace down", "下移工作区");
+            row = row
+                .child(
+                    Button::new(SharedString::from(format!("workspace-move-up/{id}")))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::ArrowUp)
+                        .disabled(prev_id.is_none())
+                        .tooltip(move_up_label)
+                        .accessibility_label(move_up_label)
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            if let Some(target) = prev_id {
+                                view.dispatch(
+                                    DesktopAction::EditProjectWorkspace(Edit::MoveWorkspace {
+                                        source: id,
+                                        target,
+                                        after: false,
+                                    }),
+                                    window,
+                                    cx,
+                                );
+                            }
+                        })),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("workspace-move-down/{id}")))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::ArrowDown)
+                        .disabled(next_id.is_none())
+                        .tooltip(move_down_label)
+                        .accessibility_label(move_down_label)
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            if let Some(target) = next_id {
+                                view.dispatch(
+                                    DesktopAction::EditProjectWorkspace(Edit::MoveWorkspace {
+                                        source: id,
+                                        target,
+                                        after: true,
+                                    }),
+                                    window,
+                                    cx,
+                                );
+                            }
+                        })),
+                );
+        }
+        rows.push(row);
     }
     if items.is_empty() {
         rows.push(settings::row().child(locale.text(
@@ -250,6 +353,28 @@ pub(super) fn render_settings(view: &Conversation, id: u64, cx: &mut Context<Con
         .project_workspaces
         .get(id)
         .expect("resolved workspace page");
+    let has_online_locations =
+        workspace
+            .projects()
+            .iter()
+            .flat_map(Project::bindings)
+            .any(|binding| {
+                HostId::new(binding.key().0).is_ok_and(|host| view.state.workspace_owner(&host))
+            });
+    let has_fetchable_locations =
+        workspace
+            .projects()
+            .iter()
+            .flat_map(Project::bindings)
+            .any(|binding| {
+                view.state
+                    .workspace_git
+                    .statuses
+                    .get(binding)
+                    .is_some_and(|s| !s.remote_url.is_empty())
+                    && HostId::new(binding.key().0)
+                        .is_ok_and(|host| view.state.workspace_owner(&host))
+            });
     let mut page = div()
         .flex()
         .flex_col()
@@ -289,13 +414,63 @@ pub(super) fn render_settings(view: &Conversation, id: u64, cx: &mut Context<Con
                             )
                             .to_owned()
                     } else {
-                        project_count(workspace, locale)
+                        workspace_summary(workspace, locale)
                     })
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
+                            .when(!workspace.projects().is_empty(), |bar| {
+                                bar.child(
+                                    Button::new("workspace-refresh-all")
+                                        .small()
+                                        .ghost()
+                                        .icon(IconName::RefreshCw)
+                                        .disabled(!has_online_locations)
+                                        .tooltip(
+                                            locale
+                                                .text("Refresh all locations", "刷新全部位置状态"),
+                                        )
+                                        .accessibility_label(
+                                            locale
+                                                .text("Refresh all locations", "刷新全部位置状态"),
+                                        )
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.dispatch(
+                                                DesktopAction::WorkspaceGit(
+                                                    crate::state::workspace_git::Action::RefreshAll(
+                                                        id,
+                                                    ),
+                                                ),
+                                                window,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    Button::new("workspace-fetch-all")
+                                        .small()
+                                        .ghost()
+                                        .icon(IconName::Download)
+                                        .disabled(!has_fetchable_locations)
+                                        .tooltip(locale.text("Fetch all locations", "全部获取更新"))
+                                        .accessibility_label(
+                                            locale.text("Fetch all locations", "全部获取更新"),
+                                        )
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.dispatch(
+                                                DesktopAction::WorkspaceGit(
+                                                    crate::state::workspace_git::Action::FetchAll(
+                                                        id,
+                                                    ),
+                                                ),
+                                                window,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                            })
                             .child(locations::batch::button(view, id, cx))
                             .child(
                                 edit_button(
@@ -379,7 +554,13 @@ pub(super) fn render_settings(view: &Conversation, id: u64, cx: &mut Context<Con
             cx,
         ));
     }
-    if let Some(entries) = view.state.workspace_git.log.get(&id) {
+    if let Some(entries) = view
+        .state
+        .workspace_git
+        .log
+        .get(&id)
+        .filter(|entries| !entries.is_empty())
+    {
         let owner = cx.weak_entity();
         let count = entries.len();
         let activity = uniform_list("workspace-git-activity", count, move |range, _, cx| {
@@ -391,24 +572,52 @@ pub(super) fn render_settings(view: &Conversation, id: u64, cx: &mut Context<Con
             };
             range
                 .filter_map(|index| Some((index, log.get(index)?.clone())))
-                .map(|(index, line)| {
+                .map(|(index, entry)| {
+                    let text = entry.text;
                     div()
                         .id(("workspace-activity", index))
                         .h_7()
                         .px_3()
                         .text_sm()
                         .truncate()
-                        .child(line.clone())
+                        .when(entry.is_error, |row| row.text_color(cx.theme().danger))
+                        .child(text.clone())
                         .tooltip(move |window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(line.clone())
+                            gpui_kit::component::tooltip::Tooltip::new(text.clone())
                                 .build(window, cx)
                         })
                 })
                 .collect()
         })
         .h(px((count.min(8) * 28) as f32));
-        page = page.child(settings::section(
-            locale.text("Workspace activity", "工作区操作记录"),
+        let heading = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px_1()
+            .child(
+                div()
+                    .text_sm()
+                    .font_semibold()
+                    .child(locale.text("Workspace activity", "工作区操作记录")),
+            )
+            .child(
+                Button::new("clear-workspace-activity")
+                    .xsmall()
+                    .ghost()
+                    .label(locale.text("Clear", "清空"))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.dispatch(
+                            DesktopAction::WorkspaceGit(
+                                crate::state::workspace_git::Action::ClearLog(id),
+                            ),
+                            window,
+                            cx,
+                        );
+                    })),
+            );
+        page = page.child(settings::section_with_heading(
+            heading,
             vec![div().child(activity)],
             cx,
         ));
@@ -757,14 +966,14 @@ fn prepare_editor(state: &State, target: Target) -> Option<EditorDialog> {
         label,
         name: name.to_owned(),
         projects: editor,
-        existing_names: if matches!(target, Target::Workspace(None)) {
-            catalog
+        existing_names: match target {
+            Target::Workspace(current_id) => catalog
                 .items()
                 .iter()
+                .filter(|w| Some(w.id()) != current_id)
                 .map(|w| w.name().to_lowercase())
-                .collect()
-        } else {
-            HashSet::new()
+                .collect(),
+            Target::Project { .. } => HashSet::new(),
         },
     })
 }
@@ -805,6 +1014,7 @@ impl EditorDialog {
             (editor, search)
         });
         let creating = matches!(target, Target::Workspace(None));
+        let editing_workspace = matches!(target, Target::Workspace(_));
         let linking = matches!(
             target,
             Target::Project {
@@ -820,7 +1030,7 @@ impl EditorDialog {
             input.clone()
         };
         let problem = cx.new(|cx| {
-            if creating {
+            if editing_workspace {
                 cx.subscribe_in(&input, window, |_, _, event, window, _| {
                     if matches!(event, InputEvent::Change) {
                         window.refresh();
@@ -833,7 +1043,7 @@ impl EditorDialog {
         window.open_dialog(cx, move |dialog, _, cx| {
             let value = input.read(cx).value();
             let trimmed = value.trim();
-            let duplicate = creating && existing_names.contains(&trimmed.to_lowercase());
+            let duplicate = editing_workspace && existing_names.contains(&trimmed.to_lowercase());
             let name_problem = if duplicate {
                 Some(Problem::DuplicateWorkspace)
             } else if trimmed.chars().count() > 120 || trimmed.contains(['\r', '\n']) {
@@ -844,7 +1054,7 @@ impl EditorDialog {
             let selected_count = editor
                 .as_ref()
                 .map_or(0, |(editor, _)| editor.read(cx).selected.len());
-            let invalid = (creating && (trimmed.is_empty() || name_problem.is_some()))
+            let invalid = (editing_workspace && (trimmed.is_empty() || name_problem.is_some()))
                 || (adding && selected_count == 0);
             let submit = {
                 let editor = editor.clone();
@@ -924,7 +1134,7 @@ impl EditorDialog {
                         binding_picker(editor, search, !linking, locale, cx)
                     }),
                 )
-                .when(creating, |dialog| {
+                .when(creating || name_problem.is_some(), |dialog| {
                     dialog.child(
                         div()
                             .text_sm()

@@ -33,10 +33,14 @@ pub(crate) struct Document {
     pub text: String,
     pub lines: Vec<usize>,
     pub widest_line: Option<usize>,
+    pub tokens: Vec<(
+        std::ops::Range<usize>,
+        meerkat_presentation::highlight::Token,
+    )>,
 }
 
 impl Document {
-    fn new(text: String) -> Self {
+    fn new(text: String, path: &str, is_diff: bool) -> Self {
         let mut offset = 0;
         let lines: Vec<_> = text
             .split_inclusive('\n')
@@ -47,10 +51,20 @@ impl Document {
             })
             .collect();
         let widest_line = crate::ui_support::preview::widest_line(&text, &lines);
+        let tokens = if is_diff {
+            Vec::new()
+        } else {
+            std::path::Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| meerkat_presentation::highlight::highlight(ext, &text))
+                .unwrap_or_default()
+        };
         Self {
             text,
             lines,
             widest_line,
+            tokens,
         }
     }
 }
@@ -127,8 +141,8 @@ impl Browser {
                     })
                     .collect();
             }
-            (Read::Text(_, _), Ok(WorkspaceReply::Text(text))) => {
-                self.document = Some(Arc::new(Document::new(text)))
+            (Read::Text(path, is_diff), Ok(WorkspaceReply::Text(text))) => {
+                self.document = Some(Arc::new(Document::new(text, &path, is_diff)))
             }
             (_, Err(error)) => self.error = Some(error),
             _ => self.error = Some("Unexpected Host response".into()),
@@ -161,9 +175,39 @@ impl State {
         let Some(browser) = &mut self.workspace_git.browser else {
             return;
         };
-        let read = match action {
+        let reads = match action {
             Browse::Close => unreachable!("handled before browser lookup"),
-            Browse::Files | Browse::Changes | Browse::Refresh | Browse::Open(..) => {
+            Browse::Refresh => {
+                browser.pending.clear();
+                let mut reads = Vec::new();
+                if browser.changes {
+                    reads.push(Read::Changes);
+                    if let Some(selected) = browser.selected.clone() {
+                        reads.push(Read::Text(selected, true));
+                    }
+                } else {
+                    let mut dirs: Vec<_> = browser.directories.keys().cloned().collect();
+                    if dirs.is_empty() {
+                        dirs.push(String::new());
+                    } else {
+                        dirs.sort_by_key(|dir| {
+                            (
+                                dir.is_empty().then_some(0).unwrap_or(1),
+                                dir.matches('/').count(),
+                                dir.len(),
+                            )
+                        });
+                    }
+                    for dir in dirs {
+                        reads.push(Read::Directory(dir));
+                    }
+                    if let Some(selected) = browser.selected.clone() {
+                        reads.push(Read::Text(selected, false));
+                    }
+                }
+                reads
+            }
+            Browse::Files | Browse::Changes | Browse::Open(..) => {
                 match action {
                     Browse::Changes => browser.changes = true,
                     Browse::Files => browser.changes = false,
@@ -174,11 +218,11 @@ impl State {
                 browser.rows = Arc::default();
                 browser.directories.clear();
                 browser.pending.clear();
-                if browser.changes {
+                vec![if browser.changes {
                     Read::Changes
                 } else {
                     Read::Directory(String::new())
-                }
+                }]
             }
             Browse::Toggle(path) => {
                 if browser.directories.remove(&path).is_some() {
@@ -196,7 +240,7 @@ impl State {
                 if browser.pending.contains_key(&read) {
                     return;
                 }
-                read
+                vec![read]
             }
             Browse::Preview(path) => {
                 browser
@@ -204,34 +248,42 @@ impl State {
                     .retain(|read, _| !matches!(read, Read::Text(..)));
                 browser.selected = Some(path.clone());
                 browser.document = None;
-                Read::Text(path, browser.changes)
+                vec![Read::Text(path, browser.changes)]
             }
         };
         let (host, project) = browser.binding.key();
         let host = HostId::new(host).expect("workspace binding has a valid Host");
         let project_id = project.to_owned();
-        let op = match &read {
-            Read::Directory(path) => Op::ListDirectory {
-                project_id,
-                path: path.clone(),
-            },
-            Read::Changes => Op::Status { project_id },
-            Read::Text(path, false) => Op::PreviewFile {
-                project_id,
-                path: path.clone(),
-            },
-            Read::Text(path, true) => Op::FileDiff {
-                project_id,
-                path: path.clone(),
-            },
-        };
         browser.error = None;
-        let id = self.workspace_git.browser_revision.wrapping_add(1);
-        self.workspace_git.browser_revision = id;
-        browser.pending.insert(read.clone(), id);
+        let mut scheduled = Vec::with_capacity(reads.len());
+        for read in reads {
+            let op = match &read {
+                Read::Directory(path) => Op::ListDirectory {
+                    project_id: project_id.clone(),
+                    path: path.clone(),
+                },
+                Read::Changes => Op::Status {
+                    project_id: project_id.clone(),
+                },
+                Read::Text(path, false) => Op::PreviewFile {
+                    project_id: project_id.clone(),
+                    path: path.clone(),
+                },
+                Read::Text(path, true) => Op::FileDiff {
+                    project_id: project_id.clone(),
+                    path: path.clone(),
+                },
+            };
+            let id = self.workspace_git.browser_revision.wrapping_add(1);
+            self.workspace_git.browser_revision = id;
+            browser.pending.insert(read.clone(), id);
+            scheduled.push((op, Task::Browse(id, read)));
+        }
         self.workspace_git
             .queued
             .retain(|job| !matches!(&job.task, Task::Browse(id,read) if browser.pending.get(read) != Some(id)));
-        self.queue_workspace_git(host, op, Task::Browse(id, read));
+        for (op, task) in scheduled {
+            self.queue_workspace_git(host.clone(), op, task);
+        }
     }
 }

@@ -26,6 +26,9 @@ pub(crate) enum Command {
 pub(crate) enum Action {
     Browse(browser::Browse),
     Command(u64, Binding, Command),
+    RefreshAll(u64),
+    FetchAll(u64),
+    ClearLog(u64),
     Roots(HostId),
     Clone {
         workspace: u64,
@@ -74,6 +77,12 @@ struct Queued {
     request: Request,
     task: Task,
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogEntry {
+    pub text: String,
+    pub is_error: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct WorkspaceGit {
     pub browser: Option<browser::Browser>,
@@ -81,7 +90,7 @@ pub(crate) struct WorkspaceGit {
     pub statuses: HashMap<Binding, WorkspaceStatus>,
     pub roots: HashMap<HostId, Vec<String>>,
     pub errors: HashMap<Binding, String>,
-    pub log: HashMap<u64, VecDeque<String>>,
+    pub log: HashMap<u64, VecDeque<LogEntry>>,
     pub root_errors: HashMap<HostId, String>,
     pending: Vec<(Ticket, HostId, Task)>,
     queued: VecDeque<Queued>,
@@ -109,9 +118,9 @@ impl WorkspaceGit {
         self.statuses
             .retain(|binding, _| binding.key().0 != host.as_str());
     }
-    fn report(&mut self, workspace: u64, text: String) {
+    fn report(&mut self, workspace: u64, text: String, is_error: bool) {
         let log = self.log.entry(workspace).or_default();
-        log.push_front(text);
+        log.push_front(LogEntry { text, is_error });
         log.truncate(256);
     }
 }
@@ -176,7 +185,7 @@ impl State {
             .map(|h| h.name)
             .unwrap_or_else(|| self.locale().text("Host", "主机").to_owned());
         self.workspace_git
-            .report(workspace, format!("{name} · {context} · {error}"));
+            .report(workspace, format!("{name} · {context} · {error}"), true);
     }
     fn queue_workspace_git(&mut self, host: HostId, op: Op, task: Task) {
         self.enqueue_git_request(host, Request::Single(op), task);
@@ -243,6 +252,56 @@ impl State {
     pub(super) fn workspace_git_action(&mut self, action: Action) {
         match action {
             Action::Browse(action) => self.browse_workspace(action),
+            Action::RefreshAll(workspace) => {
+                let bindings: Vec<_> = self
+                    .config
+                    .project_workspaces
+                    .get(workspace)
+                    .into_iter()
+                    .flat_map(|w| w.projects())
+                    .flat_map(|p| p.bindings())
+                    .cloned()
+                    .collect();
+                for binding in bindings {
+                    if HostId::new(binding.key().0).is_ok_and(|id| self.workspace_owner(&id)) {
+                        self.workspace_git_action(Action::Command(
+                            workspace,
+                            binding,
+                            Command::Refresh,
+                        ));
+                    }
+                }
+            }
+            Action::FetchAll(workspace) => {
+                let bindings: Vec<_> = self
+                    .config
+                    .project_workspaces
+                    .get(workspace)
+                    .into_iter()
+                    .flat_map(|w| w.projects())
+                    .flat_map(|p| p.bindings())
+                    .cloned()
+                    .collect();
+                for binding in bindings {
+                    let has_remote = self
+                        .workspace_git
+                        .statuses
+                        .get(&binding)
+                        .is_some_and(|s| !s.remote_url.is_empty());
+                    if has_remote
+                        && HostId::new(binding.key().0).is_ok_and(|id| self.workspace_owner(&id))
+                    {
+                        self.workspace_git_action(Action::Command(
+                            workspace,
+                            binding,
+                            Command::Fetch,
+                        ));
+                    }
+                }
+            }
+            Action::ClearLog(workspace) => {
+                self.workspace_git.log.remove(&workspace);
+            }
             Action::Roots(host) => {
                 if !self
                     .workspace_git
@@ -419,6 +478,7 @@ impl State {
                     self.workspace_git.report(
                         workspace,
                         format!("Clone · {}", meerkat_presentation::paths::plain_path(&path)),
+                        false,
                     );
                     self.edit_project_workspace(Edit::Attach {
                         workspace,
@@ -426,7 +486,7 @@ impl State {
                         bindings: vec![Binding::new(host, project_id, path)],
                     });
                     if let Some(e) = self.project_workspace_error.clone() {
-                        self.workspace_git.report(workspace, e);
+                        self.workspace_git.report(workspace, e, true);
                     }
                 }
                 (
@@ -458,6 +518,7 @@ impl State {
                             "{} · {message}",
                             meerkat_presentation::paths::plain_path(binding.path())
                         ),
+                        false,
                     );
                     self.workspace_git_action(Action::Command(
                         workspace,

@@ -434,6 +434,10 @@ impl State {
         let local_host_auto_prepare =
             !cfg!(any(debug_assertions, feature = "diagnostics")) && error.is_none();
         let system_locale = crate::locale::system_locale();
+        let sidebar_workspaces = config.sidebar_workspaces;
+        let sidebar_workspace = config
+            .sidebar_workspace
+            .filter(|id| config.project_workspaces.get(*id).is_some());
         let mut state = Self {
             filter: Default::default(),
             chat: Default::default(),
@@ -445,8 +449,8 @@ impl State {
             session_query: String::new(),
             folded_workspace_projects: Default::default(),
             folded_workspace_hosts: Default::default(),
-            sidebar_workspaces: false,
-            sidebar_workspace: None,
+            sidebar_workspaces,
+            sidebar_workspace,
             project_workspaces_revision: 0,
             workspace_git: Default::default(),
             github_projects: Default::default(),
@@ -1351,7 +1355,7 @@ impl State {
                     self.folded_workspace_hosts.insert(key);
                 }
             }
-            Action::SetSidebarWorkspaces(show) => self.sidebar_workspaces = show,
+            Action::SetSidebarWorkspaces(show) => self.set_sidebar_workspaces(show),
             Action::SelectWorkspace(id) => self.select_project_workspace(id),
             Action::WorkspaceGit(action) => self.workspace_git_action(action),
             Action::GithubProject(action) => self.apply_github_project(action),
