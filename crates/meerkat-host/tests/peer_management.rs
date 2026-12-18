@@ -585,19 +585,26 @@ fn tracked_pairing_is_owner_private_single_use_and_reports_completion() {
         "peer_no_route"
     );
     let bound: std::net::SocketAddr = running.bound_address.as_ref().unwrap().parse().unwrap();
+    let advertised = PeerConnectivitySettings {
+        advertised_addresses: vec![PeerDirectAddress {
+            host: "127.0.0.1".into(),
+            port: bound.port(),
+        }],
+        ..config(0)
+    };
     assert!(matches!(
-        update(&owner, Some(config(bound.port())), true).payload,
+        update(&owner, Some(advertised), true).payload,
         R::SettingsUpdate(_)
     ));
     let until = Instant::now() + Duration::from_secs(5);
-    loop {
+    let running = loop {
         let p = status(&owner).peer.unwrap();
         if p.state == ListenerState::Listening && !p.direct_addresses.is_empty() {
-            break;
+            break p;
         }
-        assert!(Instant::now() < until);
+        assert!(Instant::now() < until, "peer did not listen: {p:?}");
         std::thread::sleep(Duration::from_millis(10));
-    }
+    };
     let before_issue_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
