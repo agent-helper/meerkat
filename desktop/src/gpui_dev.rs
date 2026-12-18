@@ -5393,74 +5393,82 @@ impl Conversation {
                                 }),
                         ),
                 )
-            })
-            .child(
-                div()
-                    .ml_auto()
-                    .pr_2()
-                    .flex_none()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .when(right_sidebar_open, |header| {
-                        let palette = palette(cx);
-                        header
-                            .w(px(project_files::SIDEBAR_WIDTH) - caption_width)
-                            .pl_2()
-                            .border_l_1()
-                            .border_b_1()
-                            .border_color(color(palette.border))
-                            .bg(color(palette.sidebar))
-                    })
-                    .when(choosing_project, |header| {
-                        header.child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(locale.text("Choose a project", "选择项目")),
-                        )
-                    })
-                    .when_some(picker, |header, picker| {
-                        header.child(
-                            topbar::control_surface("project-view-switch-surface").child(picker),
-                        )
-                    })
-                    .child(
-                        topbar::control_surface("project-sidebar-surface")
-                            .ml_auto()
-                            .child({
-                                let label = if right_sidebar_open {
-                                    locale.text("Collapse right sidebar", "收起右侧栏")
-                                } else {
-                                    locale.text("Expand right sidebar", "展开右侧栏")
-                                };
-                                topbar::control_button("project-sidebar-toggle", label, None, cx)
+                .child(
+                    div()
+                        .ml_auto()
+                        .pr_2()
+                        .flex_none()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .when(right_sidebar_open, |header| {
+                            let palette = palette(cx);
+                            header
+                                .w(px(project_files::SIDEBAR_WIDTH) - caption_width)
+                                .pl_2()
+                                .border_l_1()
+                                .border_b_1()
+                                .border_color(color(palette.border))
+                                .bg(color(palette.sidebar))
+                        })
+                        .when(choosing_project, |header| {
+                            header.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(locale.text("Choose a project", "选择项目")),
+                            )
+                        })
+                        .when_some(picker, |header, picker| {
+                            header.child(
+                                topbar::control_surface("project-view-switch-surface")
+                                    .child(picker),
+                            )
+                        })
+                        .child(
+                            topbar::control_surface("project-sidebar-surface")
+                                .ml_auto()
+                                .child({
+                                    let label = if right_sidebar_open {
+                                        locale.text("Collapse right sidebar", "收起右侧栏")
+                                    } else {
+                                        locale.text("Expand right sidebar", "展开右侧栏")
+                                    };
+                                    topbar::control_button(
+                                        "project-sidebar-toggle",
+                                        label,
+                                        None,
+                                        cx,
+                                    )
                                     .icon(if right_sidebar_open {
                                         gpui_kit::assets::IconName::PanelRight
                                     } else {
                                         gpui_kit::assets::IconName::PanelRightDashed
                                     })
-                                    .on_click(cx.listener(move |view, _, window, cx| {
-                                        if let Some(browser) = &project_browser {
-                                            browser.update(cx, |browser, cx| {
-                                                browser.sidebar_collapsed =
-                                                    !browser.sidebar_collapsed;
+                                    .on_click(cx.listener(
+                                        move |view, _, window, cx| {
+                                            if let Some(browser) = &project_browser {
+                                                browser.update(cx, |browser, cx| {
+                                                    browser.sidebar_collapsed =
+                                                        !browser.sidebar_collapsed;
+                                                    cx.notify();
+                                                });
                                                 cx.notify();
-                                            });
-                                            cx.notify();
-                                        } else {
-                                            view.dispatch(
-                                                DesktopAction::ToggleSessionSidebar,
-                                                window,
-                                                cx,
-                                            );
-                                        }
-                                    }))
-                            }),
-                    ),
-            )
+                                            } else {
+                                                view.dispatch(
+                                                    DesktopAction::ToggleSessionSidebar,
+                                                    window,
+                                                    cx,
+                                                );
+                                            }
+                                        },
+                                    ))
+                                }),
+                        ),
+                )
+            })
     }
 }
 
@@ -5712,7 +5720,8 @@ impl Render for Conversation {
             .cloned();
         let project_detail_visible =
             project_browser.is_some() && self.state.mission.is_none() && !self.state.settings_open;
-        let show_session_sidebar = self.state.session_sidebar_open && !project_detail_visible;
+        let show_session_sidebar =
+            self.state.session_sidebar_open && !project_detail_visible && !self.state.settings_open;
         let right_sidebar_open = show_session_sidebar
             || (project_detail_visible
                 && project_browser
