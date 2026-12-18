@@ -10,7 +10,7 @@ use meerkat_host::application::Principal;
 use meerkat_host::host::{ChangeSink, ClientConnection, Host, HostOptions, prepare};
 use meerkat_protocol::view::{
     ClientOperation, ClientProfile, ClientReplyPayload, ClientRequest, Epoch, GlobalResource,
-    RemoteOperation, ResourceChanges, ResourceKey, SubscriptionOperation,
+    RemoteOperation, ResourceChanges, ResourceKey, RuntimeOperation, SubscriptionOperation,
 };
 use std::path::Path;
 use std::sync::mpsc;
@@ -116,9 +116,9 @@ async fn idle_host_sends_nothing() {
         matches!(subscribed, ClientReplyPayload::Subscription(_)),
         "{subscribed:?}"
     );
-    // A quiet interval alone can occur before remote startup completes (for example
-    // while resolving the computer name). Wait for its real initial reports so that a
-    // delayed devices or remote status report is not mistaken for periodic idle work.
+    // A quiet interval alone can occur before startup work completes (remote startup such as
+    // resolving the computer name, or initial runtime and host-tool probes). Wait for those
+    // initial reports so that delayed startup work is not mistaken for periodic idle work.
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let devices = ask(
@@ -136,11 +136,23 @@ async fn idle_host_sends_nothing() {
             ClientOperation::Remote(RemoteOperation::ReadStatus),
         )
         .await;
-        // Both start at revision 1: the remote thread's first reports move them on.
-        if let (ClientReplyPayload::Devices(devices), ClientReplyPayload::Remote(status)) =
-            (&devices, &status)
+        let runtimes = ask(
+            &connection,
+            &epoch,
+            ClientOperation::Runtimes(RuntimeOperation::Read),
+        )
+        .await;
+        // Devices and remote status start at revision 1 until the remote thread reports;
+        // runtime and host-tool probes stay busy until initial startup detection finishes.
+        if let (
+            ClientReplyPayload::Devices(devices),
+            ClientReplyPayload::Remote(status),
+            ClientReplyPayload::Runtimes(runtimes),
+        ) = (&devices, &status, &runtimes)
             && devices.revision > 1
             && status.revision > 1
+            && runtimes.probes.iter().all(|probe| !probe.busy)
+            && runtimes.host_tools.iter().all(|tool| !tool.busy)
         {
             assert!(
                 devices.error.is_none(),
@@ -150,7 +162,7 @@ async fn idle_host_sends_nothing() {
         }
         assert!(
             Instant::now() < deadline,
-            "the Host completes startup before the idle check: {devices:?} / {status:?}"
+            "the Host completes startup before the idle check: {devices:?} / {status:?} / {runtimes:?}"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
