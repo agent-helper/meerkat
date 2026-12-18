@@ -38,8 +38,6 @@ impl From<StopError> for CommandError {
 pub enum CommandError {
     #[error("hooks: {0}")]
     Hooks(String),
-    #[error("cannot sign Host ownership claim: {0}")]
-    Claim(&'static str),
     #[error("GitHub update failed: {0}")]
     Update(String),
     #[error("relay trust: {0}")]

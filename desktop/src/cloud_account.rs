@@ -1,12 +1,11 @@
-//! Meerkat Cloud account HTTP client and local Host authorization.
+//! Meerkat Cloud account HTTP client.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::{
     StatusCode,
     blocking::{Client, ClientBuilder, RequestBuilder},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{io::Read, path::PathBuf, process::Command, sync::Arc, time::Duration};
+use std::{io::Read, sync::Arc, time::Duration};
 use url::Url;
 use uuid::Uuid;
 
@@ -20,7 +19,6 @@ pub(crate) enum Error {
     InvalidReply,
     Unauthorized,
     ChallengeExpired,
-    Conflict,
     IdentityConflict,
     AuthorizationDenied,
     UnionIdUnavailable,
@@ -29,8 +27,6 @@ pub(crate) enum Error {
     Status(u16),
     Credentials,
     SessionRefreshNeeded,
-    HostUnavailable,
-    HostSigning,
     Browser,
 }
 
@@ -130,7 +126,6 @@ pub(crate) struct Session {
     pub(crate) avatar_url: Option<String>,
     pub(crate) primary_provider: Option<Provider>,
     token: String,
-    pub(crate) hosts: Vec<String>,
     pub(crate) providers: Option<Vec<Provider>>,
     pub(crate) identities: Vec<IdentityProfile>,
 }
@@ -147,6 +142,41 @@ impl Session {
         self.identities
             .iter()
             .find(|identity| identity.provider == provider)
+    }
+
+    pub(crate) fn resolved_primary_provider(&self) -> Option<Provider> {
+        if let Some(provider) = self.primary_provider {
+            return Some(provider);
+        }
+        if let Some(identity) = self.identities.iter().find(|item| item.is_primary) {
+            return Some(identity.provider);
+        }
+        if let Some(providers) = &self.providers
+            && providers.len() == 1
+        {
+            return providers.first().copied();
+        }
+        None
+    }
+
+    pub(crate) fn is_primary_provider(&self, provider: Provider) -> bool {
+        let linked = self
+            .providers
+            .as_ref()
+            .is_some_and(|providers| providers.contains(&provider));
+        if !linked {
+            return false;
+        }
+        self.identity(provider).is_some_and(|item| item.is_primary)
+            || self.resolved_primary_provider() == Some(provider)
+    }
+
+    pub(crate) fn can_set_primary(&self, provider: Provider) -> bool {
+        let linked = self
+            .providers
+            .as_ref()
+            .is_some_and(|providers| providers.contains(&provider));
+        linked && !self.is_primary_provider(provider)
     }
 
     pub(crate) fn apply_primary(&mut self, updated: PrimaryIdentity) {
@@ -170,86 +200,10 @@ impl Session {
             avatar_url: None,
             primary_provider: None,
             token: String::new(),
-            hosts: Vec::new(),
             providers: None,
             identities: Vec::new(),
         }
     }
-}
-
-#[derive(Clone)]
-pub(crate) struct LocalHost {
-    pub(crate) config_dir: PathBuf,
-}
-
-impl LocalHost {
-    fn command(&self, name: &str) -> Result<Command, Error> {
-        let installed = meerkat_service_manager::InstallRoot::default_root()
-            .ok()
-            .map(|root| root.executable());
-        // The packaged CLI knows this app's signing contract, even before a service upgrade.
-        let executable = crate::host_setup::bundled_source()
-            .filter(|path| path.is_file())
-            .or_else(|| installed.filter(|path| path.is_file()))
-            .ok_or(Error::HostUnavailable)?;
-        let mut command = Command::new(executable);
-        command.arg(name).arg("--config-dir").arg(&self.config_dir);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        Ok(command)
-    }
-
-    fn endpoint(&self) -> Result<String, Error> {
-        let output = self
-            .command("claim-endpoint")?
-            .output()
-            .map_err(|_| Error::HostUnavailable)?;
-        if !output.status.success() {
-            return Err(Error::HostUnavailable);
-        }
-        let endpoint = String::from_utf8(output.stdout).map_err(|_| Error::HostUnavailable)?;
-        let endpoint = endpoint.trim();
-        if !endpoint_id(endpoint) {
-            return Err(Error::HostUnavailable);
-        }
-        Ok(endpoint.to_owned())
-    }
-
-    fn sign(&self, origin: &Url, account: Uuid, id: Uuid, bytes: &str) -> Result<String, Error> {
-        let output = self
-            .command("sign-claim")?
-            .args([
-                "--origin",
-                &origin.origin().ascii_serialization(),
-                "--account-id",
-                &account.to_string(),
-                "--challenge-id",
-                &id.to_string(),
-                "--signing-bytes",
-                bytes,
-            ])
-            .output()
-            .map_err(|_| Error::HostSigning)?;
-        if !output.status.success() {
-            return Err(Error::HostSigning);
-        }
-        let signature = String::from_utf8(output.stdout).map_err(|_| Error::HostSigning)?;
-        let signature = signature.trim();
-        if !base64url(signature, 86) {
-            return Err(Error::HostSigning);
-        }
-        Ok(signature.to_owned())
-    }
-}
-
-fn endpoint_id(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 fn base64url(value: &str, length: usize) -> bool {
@@ -310,24 +264,6 @@ fn valid_browser_url(origin: &Url, grant: &BrowserGrant, flow: BrowserFlow) -> b
     origin
         .join(&format!("{}?id={}", flow.browser_path(), grant.id))
         .is_ok_and(|expected| expected == grant.browser_url)
-}
-
-#[derive(Deserialize)]
-struct Challenge {
-    id: Uuid,
-    expires: u64,
-    signing_bytes: String,
-}
-
-impl Challenge {
-    fn matches(&self, origin: &Url, account: Uuid, endpoint: &str) -> bool {
-        let origin = origin.origin().ascii_serialization();
-        let expected = format!(
-            "meerkat.host-claim.v1\n{origin}\n{account}\n{endpoint}\n{}\n{}\n",
-            self.id, self.expires
-        );
-        URL_SAFE_NO_PAD.encode(expected) == self.signing_bytes
-    }
 }
 
 fn parse<T: DeserializeOwned>(response: reqwest::blocking::Response) -> Result<T, Error> {
@@ -504,10 +440,6 @@ impl<'a> Cloud<'a> {
             #[serde(default)]
             primary_provider: Option<Provider>,
         }
-        #[derive(Deserialize)]
-        struct Hosts {
-            hosts: Vec<String>,
-        }
         if !base64url(&token, 43) {
             return Err(Error::Credentials);
         }
@@ -518,10 +450,6 @@ impl<'a> Cloud<'a> {
             )
         };
         let identity: Identity = parse(get("v1/me")?)?;
-        let hosts: Hosts = parse(get("v1/hosts")?)?;
-        if !hosts.hosts.iter().all(|host| endpoint_id(host)) {
-            return Err(Error::InvalidReply);
-        }
         #[derive(Deserialize)]
         struct Identities {
             providers: Vec<Provider>,
@@ -554,7 +482,6 @@ impl<'a> Cloud<'a> {
             avatar_url: clean_https_url(identity.avatar_url),
             primary_provider: identity.primary_provider.or(identities_primary),
             token,
-            hosts: hosts.hosts,
             providers,
             identities,
         })
@@ -617,35 +544,6 @@ impl<'a> Cloud<'a> {
         }
         Ok(())
     }
-
-    pub(crate) fn claim(&self, session: &Session, host: &LocalHost) -> Result<String, Error> {
-        #[derive(Deserialize)]
-        struct Owner {
-            account_id: Uuid,
-            endpoint_id: String,
-        }
-
-        let endpoint = host.endpoint()?;
-        let post = |path| self.http.post(self.url(path)).bearer_auth(&session.token);
-        let request = post("v1/hosts/claims").json(&serde_json::json!({ "endpoint_id": endpoint }));
-        let challenge: Challenge = parse(expect(request.send(), StatusCode::OK)?)?;
-        if !challenge.matches(self.origin, session.account, &endpoint) {
-            return Err(Error::InvalidReply);
-        }
-        let signature = host.sign(
-            self.origin,
-            session.account,
-            challenge.id,
-            &challenge.signing_bytes,
-        )?;
-        let request = post(&format!("v1/hosts/claims/{}/confirm", challenge.id))
-            .json(&serde_json::json!({ "signature": signature }));
-        let owner: Owner = parse(expect(request.send(), StatusCode::OK)?)?;
-        if owner.account_id != session.account || owner.endpoint_id != endpoint {
-            return Err(Error::InvalidReply);
-        }
-        Ok(endpoint)
-    }
 }
 
 fn expect(
@@ -657,7 +555,6 @@ fn expect(
         status if status == expected => Ok(response),
         StatusCode::UNAUTHORIZED => Err(Error::Unauthorized),
         StatusCode::GONE => Err(Error::ChallengeExpired),
-        StatusCode::CONFLICT => Err(Error::Conflict),
         status => Err(Error::Status(status.as_u16())),
     }
 }
@@ -814,7 +711,6 @@ pub(crate) fn logout_with_test_session() {
         avatar_url: None,
         primary_provider: None,
         token: TEST_SESSION.into(),
-        hosts: vec![],
         providers: Some(vec![Provider::Wechat]),
         identities: vec![],
     };
@@ -936,7 +832,6 @@ mod tests {
                     avatar_url: None,
                     primary_provider: None,
                     token: TEST_SESSION.into(),
-                    hosts: vec![],
                     providers: None,
                     identities: vec![],
                 };
@@ -979,14 +874,6 @@ mod tests {
                         "primary_provider": "github",
                     })
                     .to_string(),
-                },
-                MockRequest {
-                    method: "GET",
-                    path: "/v1/hosts",
-                    bearer: Some(TEST_SESSION),
-                    body: None,
-                    status: "200 OK",
-                    response: serde_json::json!({ "hosts": [] }).to_string(),
                 },
                 MockRequest {
                     method: "GET",
@@ -1057,20 +944,30 @@ mod tests {
     }
 
     #[test]
-    fn challenge_must_match_the_requested_host_and_account() {
-        let vector: serde_json::Value = serde_json::from_str(include_str!(
-            "../../crates/meerkat-host/tests/fixtures/cloud-claim-v1.json"
-        ))
-        .unwrap();
-        let mut challenge: Challenge = serde_json::from_value(vector.clone()).unwrap();
-        let origin = canonical_origin(vector["origin"].as_str().unwrap()).unwrap();
-        let account = Uuid::parse_str(vector["account_id"].as_str().unwrap()).unwrap();
-        let endpoint = vector["endpoint_id"].as_str().unwrap();
-        assert!(challenge.matches(&origin, account, endpoint));
-        assert!(!challenge.matches(&origin, account, &"0".repeat(64)));
-        assert!(!challenge.matches(&origin, Uuid::from_u128(0), endpoint));
-        challenge.expires += 1;
-        assert!(!challenge.matches(&origin, account, endpoint));
+    fn primary_provider_and_set_primary_eligibility_follow_linked_identities() {
+        let mut session = Session::test_signed_in();
+        session.providers = Some(vec![Provider::Github]);
+        assert_eq!(session.resolved_primary_provider(), Some(Provider::Github));
+        assert!(session.is_primary_provider(Provider::Github));
+        assert!(!session.can_set_primary(Provider::Github));
+        assert!(!session.can_set_primary(Provider::Wechat));
+
+        session.providers = Some(vec![Provider::Github, Provider::Wechat]);
+        session.primary_provider = Some(Provider::Github);
+        assert!(session.is_primary_provider(Provider::Github));
+        assert!(!session.can_set_primary(Provider::Github));
+        assert!(!session.is_primary_provider(Provider::Wechat));
+        assert!(session.can_set_primary(Provider::Wechat));
+
+        session.apply_primary(PrimaryIdentity {
+            primary_provider: Provider::Wechat,
+            name: Some("WeChat User".into()),
+            avatar_url: None,
+        });
+        assert!(!session.is_primary_provider(Provider::Github));
+        assert!(session.can_set_primary(Provider::Github));
+        assert!(session.is_primary_provider(Provider::Wechat));
+        assert!(!session.can_set_primary(Provider::Wechat));
     }
 
     #[test]

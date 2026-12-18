@@ -114,28 +114,6 @@ enum Command {
         #[arg(long, value_enum)]
         role: Option<PairRole>,
     },
-    /// Show the existing public Host endpoint used for Meerkat Cloud ownership claims.
-    ClaimEndpoint {
-        #[command(flatten)]
-        instance: Instance,
-    },
-    /// Authorize and sign a Meerkat Cloud Host ownership challenge locally.
-    SignClaim {
-        #[command(flatten)]
-        instance: Instance,
-        /// Trusted canonical HTTPS origin of the Cloud deployment.
-        #[arg(long)]
-        origin: String,
-        /// Account UUID the local operator authorizes to claim the Host.
-        #[arg(long)]
-        account_id: String,
-        /// UUID returned by the approved challenge request.
-        #[arg(long)]
-        challenge_id: String,
-        /// Base64url signing_bytes returned by the approved challenge request.
-        #[arg(long)]
-        signing_bytes: String,
-    },
     /// List paired devices, or revoke one.
     Devices {
         #[command(flatten)]
@@ -336,31 +314,6 @@ fn manage(command: Command) -> Result<ExitCode, CommandError> {
     match command {
         Command::Serve { .. } => unreachable!("handled in main"),
         Command::Version { json } => print_version(json),
-        Command::ClaimEndpoint { instance } => {
-            let endpoint = meerkat_host::remote::cloud_claim::endpoint_for_instance(
-                &spec(&instance)?.config_dir,
-            )
-            .map_err(CommandError::Claim)?;
-            println!("{endpoint}");
-        }
-        Command::SignClaim {
-            instance,
-            origin,
-            account_id,
-            challenge_id,
-            signing_bytes,
-        } => {
-            use meerkat_host::remote::cloud_claim::{Approval, sign_for_instance};
-            let approval = Approval {
-                origin: &origin,
-                account_id: &account_id,
-                challenge_id: &challenge_id,
-            };
-            let signature =
-                sign_for_instance(&spec(&instance)?.config_dir, &signing_bytes, approval)
-                    .map_err(CommandError::Claim)?;
-            println!("{signature}");
-        }
         Command::RelayTrust {
             action:
                 RelayTrustAction::Import {

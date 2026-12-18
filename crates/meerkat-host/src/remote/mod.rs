@@ -3,7 +3,6 @@
 pub(crate) mod addresses;
 pub mod attachments;
 pub mod catalog;
-pub mod cloud_claim;
 pub mod control;
 pub mod delta;
 pub mod devices;

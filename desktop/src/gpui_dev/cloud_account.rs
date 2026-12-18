@@ -1,10 +1,8 @@
 //! Account state and settings detail view.
 
-use super::settings::{card, row, section, section_with_heading};
+use super::settings::{card, row, section};
 use super::*;
-use crate::cloud_account::{
-    BrowserFlow, Cloud, Error, LocalHost, Login, PrimaryIdentity, Provider, Session,
-};
+use crate::cloud_account::{BrowserFlow, Cloud, Error, Login, PrimaryIdentity, Provider, Session};
 use gpui_kit::{assets::IconName, base::StyledExt};
 use std::sync::Arc;
 use url::Url;
@@ -27,14 +25,12 @@ enum Action {
     CheckBrowser,
     ReopenBrowser,
     CancelBrowser,
-    Claim,
     SignOut,
 }
 
 enum Outcome {
     Status(Box<Status>),
     Pending,
-    Claimed(String),
     PrimaryUpdated(PrimaryIdentity),
     BrowserOpened,
 }
@@ -54,7 +50,6 @@ enum Activation {
 
 pub(super) struct Account {
     origin: Option<Url>,
-    local_host: Option<LocalHost>,
     status: Status,
     busy: bool,
     problem: Option<Error>,
@@ -70,7 +65,7 @@ pub(super) struct Account {
 impl EventEmitter<AccountEvent> for Account {}
 
 impl Account {
-    pub(super) fn new(local_host: Option<LocalHost>) -> Self {
+    pub(super) fn new() -> Self {
         let origin = crate::cloud_account::configured_origin();
         if let Some(origin) = &origin {
             log::debug!(
@@ -80,7 +75,6 @@ impl Account {
         }
         Self {
             origin,
-            local_host,
             status: Status::Unknown,
             busy: false,
             problem: None,
@@ -201,10 +195,14 @@ impl Account {
             cx.notify();
             return;
         }
+        if let Action::SetPrimary(provider) = action
+            && matches!(&self.status, Status::SignedIn(session) if !session.can_set_primary(provider))
+        {
+            return;
+        }
         self.busy = true;
         let status = self.status.clone();
-        let host = self.local_host.clone();
-        let task = cx.background_spawn(async move { perform(&origin, status, host, action) });
+        let task = cx.background_spawn(async move { perform(&origin, status, action) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |account, cx| {
@@ -214,14 +212,6 @@ impl Account {
                     Ok(Outcome::Status(status)) => account.status = *status,
                     Ok(Outcome::Pending) => account.pending = true,
                     Ok(Outcome::BrowserOpened) => {}
-                    Ok(Outcome::Claimed(endpoint)) => {
-                        if let Status::SignedIn(session) = &mut account.status
-                            && !session.hosts.contains(&endpoint)
-                        {
-                            session.hosts.push(endpoint);
-                            session.hosts.sort();
-                        }
-                    }
                     Ok(Outcome::PrimaryUpdated(updated)) => {
                         if let Status::SignedIn(session) = &mut account.status {
                             session.apply_primary(updated);
@@ -288,12 +278,7 @@ fn browser(login: &Login) -> Result<(), Error> {
     meerkat::jump::open_url(login.browser_url().as_str()).map_err(|_| Error::Browser)
 }
 
-fn perform(
-    origin: &Url,
-    status: Status,
-    host: Option<LocalHost>,
-    action: Action,
-) -> Result<Outcome, Error> {
+fn perform(origin: &Url, status: Status, action: Action) -> Result<Outcome, Error> {
     let cloud = Cloud::new(origin)?;
     match (action, status) {
         (Action::Refresh, _) => Ok(Outcome::Status(Box::new(
@@ -335,10 +320,6 @@ fn perform(
             let updated = cloud.set_primary_identity(&session, provider)?;
             Ok(Outcome::PrimaryUpdated(updated))
         }
-        (Action::Claim, Status::SignedIn(session)) => {
-            let host = host.ok_or(Error::HostUnavailable)?;
-            cloud.claim(&session, &host).map(Outcome::Claimed)
-        }
         (Action::SignOut, Status::SignedIn(session)) => {
             cloud.logout(&session)?;
             Ok(Outcome::Status(Box::new(Status::SignedOut)))
@@ -353,7 +334,6 @@ fn problem(error: Error, locale: Locale) -> String {
         Error::InvalidReply => locale.text("The account service returned an invalid response.", "账号服务返回了无效响应。"),
         Error::Unauthorized => locale.text("Your session expired. Refresh the account to sign in again.", "会话已失效。请刷新账号后重新登录。"),
         Error::ChallengeExpired => locale.text("The request expired. Try again.", "请求已过期，请重试。"),
-        Error::Conflict => locale.text("This Host already belongs to another account.", "此 Host 已归属其他账号。"),
         Error::IdentityConflict => locale.text("This sign-in method is already linked to an account, or this account already has a different identity for it.", "此登录身份已绑定其他账号，或当前账号已绑定同平台的另一身份。"),
         Error::AuthorizationDenied => locale.text("Authorization was declined. Try again to continue.", "授权已拒绝，请重试。"),
         Error::UnionIdUnavailable => locale.text("WeChat could not identify your account. Try again.", "微信未返回账号标识，请重试。"),
@@ -361,8 +341,6 @@ fn problem(error: Error, locale: Locale) -> String {
         Error::RateLimited => locale.text("Too many requests. Wait a moment and try again.", "请求过于频繁，请稍后重试。"),
         Error::SessionRefreshNeeded => locale.text("Login was saved. Refresh the account to load it.", "登录会话已保存。请刷新以加载账号。"),
         Error::Credentials => locale.text("Could not access the saved account session.", "无法访问已保存的账号会话。"),
-        Error::HostUnavailable => locale.text("This Host’s endpoint is unavailable. Set up its remote control and update the Host if needed.", "无法读取这台 Host 的 endpoint。请设置远程控制，必要时更新 Host。"),
-        Error::HostSigning => locale.text("This Host refused to sign the claim.", "这台 Host 拒绝签署认领请求。"),
         Error::Browser => locale.text("Could not open the system browser.", "无法打开系统浏览器。"),
         Error::Status(code) => return if locale == Locale::Chinese {
             format!("账号服务请求失败（HTTP {code}）。")
@@ -476,10 +454,7 @@ fn sidebar_summary_for_status(
         Status::SignedOut => (
             locale.text("Sign in", "登录账号").into(),
             locale
-                .text(
-                    "Claim Hosts and sync sign-in methods",
-                    "认领 Host 与管理登录方式",
-                )
+                .text("Manage linked sign-in methods", "管理已绑定的登录方式")
                 .into(),
         ),
         Status::Browser(_) => (
@@ -493,32 +468,14 @@ fn sidebar_summary_for_status(
                 .display_name()
                 .map(SharedString::from)
                 .unwrap_or_else(|| locale.text("Account", "账号").into());
-            let prefix = session
-                .primary_provider
-                .map(|provider| provider_label(provider, locale))
-                .unwrap_or_else(|| locale.text("Signed in", "已登录"));
-            let subtitle = match session.hosts.len() {
-                0 => {
-                    if session.primary_provider.is_some() {
-                        format!("{prefix} · {}", locale.text("Signed in", "已登录")).into()
-                    } else {
-                        locale.text("Signed in", "已登录").into()
-                    }
-                }
-                1 => {
-                    if locale == Locale::Chinese {
-                        format!("{prefix} · 1 台 Host").into()
-                    } else {
-                        format!("{prefix} · 1 Host").into()
-                    }
-                }
-                count => {
-                    if locale == Locale::Chinese {
-                        format!("{prefix} · {count} 台 Host").into()
-                    } else {
-                        format!("{prefix} · {count} Hosts").into()
-                    }
-                }
+            let subtitle = match session.resolved_primary_provider() {
+                Some(provider) => format!(
+                    "{} · {}",
+                    provider_label(provider, locale),
+                    locale.text("Signed in", "已登录")
+                )
+                .into(),
+                None => locale.text("Signed in", "已登录").into(),
             };
             (title, subtitle)
         }
@@ -666,8 +623,8 @@ pub(super) fn render_content(
                                     .child(locale.text("Sign in to Meerkat", "登录 Meerkat 账号")),
                             )
                             .child(div().text_xs().text_color(muted).child(locale.text(
-                                "Claim this computer’s Host and manage your linked sign-in methods.",
-                                "登录后可认领本机 Host，并管理已绑定的登录方式。",
+                                "Sign in to manage your account and linked sign-in methods.",
+                                "登录后可管理账号及已绑定的登录方式。",
                             ))),
                     ),
             )
@@ -794,17 +751,14 @@ pub(super) fn render_content(
                 .display_name()
                 .map(SharedString::from)
                 .unwrap_or_else(|| locale.text("Signed in", "已登录").into());
-            let status_badge: SharedString = match session.primary_provider {
-                Some(provider) => {
-                    let provider_name = provider_label(provider, locale);
-                    if locale == Locale::Chinese {
-                        format!("主显示：{provider_name}").into()
-                    } else {
-                        format!("Primary: {provider_name}").into()
-                    }
+            let status_badge: Option<SharedString> = session.primary_provider.map(|provider| {
+                let provider_name = provider_label(provider, locale);
+                if locale == Locale::Chinese {
+                    format!("主显示：{provider_name}").into()
+                } else {
+                    format!("Primary: {provider_name}").into()
                 }
-                None => locale.text("Active", "有效").into(),
-            };
+            });
             card(cx).p_4().gap_3().child(
                 div()
                     .flex()
@@ -845,26 +799,28 @@ pub(super) fn render_content(
                                                     .font_semibold()
                                                     .child(title),
                                             )
-                                            .child(
-                                                div()
-                                                    .flex_none()
-                                                    .flex()
-                                                    .items_center()
-                                                    .gap_1()
-                                                    .rounded_full()
-                                                    .bg(cx.theme().success.opacity(0.12))
-                                                    .px_2()
-                                                    .py(px(1.))
-                                                    .text_xs()
-                                                    .text_color(cx.theme().success)
-                                                    .child(
-                                                        div()
-                                                            .size(px(6.))
-                                                            .rounded_full()
-                                                            .bg(cx.theme().success),
-                                                    )
-                                                    .child(status_badge),
-                                            ),
+                                            .when_some(status_badge, |header, badge| {
+                                                header.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_1()
+                                                        .rounded_full()
+                                                        .bg(cx.theme().success.opacity(0.12))
+                                                        .px_2()
+                                                        .py(px(1.))
+                                                        .text_xs()
+                                                        .text_color(cx.theme().success)
+                                                        .child(
+                                                            div()
+                                                                .size(px(6.))
+                                                                .rounded_full()
+                                                                .bg(cx.theme().success),
+                                                        )
+                                                        .child(badge),
+                                                )
+                                            }),
                                     )
                                     .child(
                                         div()
@@ -886,14 +842,14 @@ pub(super) fn render_content(
                                                     .ghost()
                                                     .xsmall()
                                                     .icon(IconName::Copy)
-                                                    .tooltip(locale.text(
-                                                        "Copy account ID",
-                                                        "复制账号 ID",
-                                                    ))
-                                                    .accessibility_label(locale.text(
-                                                        "Copy account ID",
-                                                        "复制账号 ID",
-                                                    ))
+                                                    .tooltip(
+                                                        locale
+                                                            .text("Copy account ID", "复制账号 ID"),
+                                                    )
+                                                    .accessibility_label(
+                                                        locale
+                                                            .text("Copy account ID", "复制账号 ID"),
+                                                    )
                                                     .on_click(move |_, _, cx| {
                                                         cx.write_to_clipboard(
                                                             ClipboardItem::new_string(
@@ -959,9 +915,8 @@ pub(super) fn render_content(
                                     bind_label: &'static str| {
                     let linked = providers.contains(&provider);
                     let identity = session.identity(provider);
-                    let is_primary = linked
-                        && (identity.is_some_and(|item| item.is_primary)
-                            || session.primary_provider == Some(provider));
+                    let is_primary = session.is_primary_provider(provider);
+                    let can_set_primary = session.can_set_primary(provider);
                     let subtitle: SharedString = if linked {
                         let identity_name = identity.and_then(|item| item.display_name.as_deref());
                         match (identity_name, is_primary) {
@@ -1009,7 +964,7 @@ pub(super) fn render_content(
                                 .child(Icon::new(IconName::Check).size(px(12.)))
                                 .child(locale.text("Primary", "当前主账号"))
                                 .into_any_element()
-                        } else if linked {
+                        } else if can_set_primary {
                             button(
                                 primary_id,
                                 locale.text("Set as primary", "设为主账号"),
@@ -1070,117 +1025,6 @@ pub(super) fn render_content(
             provider_rows,
             cx,
         ));
-
-        let host_count = session.hosts.len();
-        let hosts_heading_text = if host_count == 0 {
-            locale.text("Owned Hosts", "已认领的 Host").to_owned()
-        } else if locale == Locale::Chinese {
-            format!("已认领的 Host · {host_count}")
-        } else {
-            format!("Owned Hosts · {host_count}")
-        };
-        let hosts_heading = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_1()
-            .child(div().text_sm().font_semibold().child(hosts_heading_text))
-            .when(account.local_host.is_some(), |heading| {
-                heading.child(button(
-                    "cloud-claim",
-                    locale.text("Claim this Host", "认领本机 Host"),
-                    Action::Claim,
-                    false,
-                ))
-            });
-
-        let hosts_rows = if session.hosts.is_empty() {
-            vec![
-                row().child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_0p5()
-                        .child(
-                            div()
-                                .text_sm()
-                                .child(locale.text("No Hosts claimed yet", "还没有认领 Host")),
-                        )
-                        .child(div().text_xs().text_color(muted).child(locale.text(
-                            "Claim this computer’s Host to associate it with your account.",
-                            "认领本机 Host 后即可将当前电脑关联到你的账号。",
-                        ))),
-                ),
-            ]
-        } else {
-            let owner = account_entity.downgrade();
-            let list = uniform_list("cloud-hosts", host_count, move |range, _, cx| {
-                let Some(owner) = owner.upgrade() else {
-                    return Vec::new();
-                };
-                let Status::SignedIn(session) = &owner.read(cx).status else {
-                    return Vec::new();
-                };
-                let border = cx.theme().border;
-                let muted = cx.theme().muted_foreground;
-                range
-                    .filter_map(|index| session.hosts.get(index).map(|host| (index, host)))
-                    .map(|(index, host)| {
-                        let label = format!("{}…{}", &host[..16], &host[48..]);
-                        let host = host.clone();
-                        div()
-                            .h(px(44.))
-                            .px_4()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .when(index > 0, |row| row.border_t_1().border_color(border))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2p5()
-                                    .child(
-                                        Icon::new(IconName::Server)
-                                            .size(px(14.))
-                                            .text_color(muted)
-                                            .flex_none(),
-                                    )
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_xs()
-                                            .font_family(monospace_font())
-                                            .child(label),
-                                    ),
-                            )
-                            .child(
-                                Button::new(SharedString::from(format!("copy-{host}")))
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Copy)
-                                    .label(locale.text("Copy", "复制"))
-                                    .on_click(move |_, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            host.clone(),
-                                        ))
-                                    }),
-                            )
-                    })
-                    .collect()
-            })
-            .h(px((host_count.min(6) * 44) as f32));
-            vec![div().child(list)]
-        };
-
-        page = page.child(section_with_heading(hosts_heading, hosts_rows, cx));
     }
 
     if account.busy {
@@ -1270,11 +1114,9 @@ mod tests {
             sidebar_summary_for_status(&Status::SignedIn(session.clone()), false, Locale::Chinese),
             ("The Octocat".into(), "GitHub · 已登录".into())
         );
-        session.hosts.push("a".repeat(64));
-        session.hosts.push("b".repeat(64));
         assert_eq!(
-            sidebar_summary_for_status(&Status::SignedIn(session), false, Locale::Chinese),
-            ("The Octocat".into(), "GitHub · 2 台 Host".into())
+            sidebar_summary_for_status(&Status::SignedIn(session), false, Locale::English),
+            ("The Octocat".into(), "GitHub · Signed in".into())
         );
     }
 

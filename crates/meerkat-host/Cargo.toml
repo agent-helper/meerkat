@@ -44,7 +44,6 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 ring = "0.17.14"
 if-addrs = "0.16.0"
 base64 = "0.23"
-uuid = "1"
 url = { version = "2.5", features = ["serde"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "connect", "rustls-tls-native-roots"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }

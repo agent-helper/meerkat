@@ -767,13 +767,7 @@ impl Conversation {
                     }
                 });
         }
-        let cloud_account = cx.new(|_| {
-            cloud_account::Account::new(setup.as_ref().ok().map(|setup| {
-                crate::cloud_account::LocalHost {
-                    config_dir: setup.spec.config_dir.clone(),
-                }
-            }))
-        });
+        let cloud_account = cx.new(|_| cloud_account::Account::new());
         if crate::cloud_account::configured_origin().is_some() {
             cx.observe(&cloud_account, |_, _, cx| cx.notify()).detach();
             cloud_account.update(cx, |account, cx| account.ensure_loaded(cx));
